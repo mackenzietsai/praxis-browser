@@ -137,7 +137,19 @@
 }
 
 .tabbrowser-tab:not([selected="true"]) .tab-label {
-  opacity: 0.62 !important;
+  opacity: 0.68 !important;
+}
+
+/* 100% consistent unloaded/discarded tab indicator: grayscale favicon + dimmed title */
+.tabbrowser-tab[pending] .tab-icon-image,
+.tabbrowser-tab[pending="true"] .tab-icon-image {
+  filter: grayscale(100%) !important;
+  opacity: 0.45 !important;
+}
+
+.tabbrowser-tab[pending] .tab-label,
+.tabbrowser-tab[pending="true"] .tab-label {
+  opacity: 0.48 !important;
 }
 
 /* Foreground active tab pops forward seamlessly into the toolbar tone (Safari style) */
@@ -155,11 +167,33 @@
   padding-inline: 10px !important;
 }
 
-/* Flush New Tab (+) button on right edge with zero wasted trailing space */
+/* Flush New Tab (+) button on right edge with ZERO wasted trailing space */
+#TabsToolbar .titlebar-spacer[type="pre-tabs"],
+#TabsToolbar .titlebar-spacer[type="post-tabs"],
+#TabsToolbar toolbarspring,
+#TabsToolbar spacer {
+  display: none !important;
+  width: 0 !important;
+  min-width: 0 !important;
+}
+
+#TabsToolbar-customization-target {
+  padding-inline: 0 !important;
+  margin-inline: 0 !important;
+  flex: 1 1 0 !important;
+}
+
+#tabbrowser-tabs {
+  flex: 1 1 0 !important;
+}
+
 #tabs-newtab-button,
 #new-tab-button {
+  width: 28px !important;
+  min-width: 28px !important;
+  max-width: 28px !important;
   margin: 0 !important;
-  padding-inline: 4px !important;
+  padding: 0 !important;
 }
 
 #tabbrowser-arrowscrollbox-periphery {

@@ -263,7 +263,27 @@ body {
 }
 
 .tab-row.discarded .row-title {
-  opacity: 0.56;
+  opacity: 0.48;
+}
+
+.tab-row.discarded .tab-favicon {
+  filter: grayscale(100%);
+  opacity: 0.45;
+}
+
+/* Safari-style inline rename input right inside the selected Tab Group row */
+.inline-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
 }
 
 .tab-favicon {

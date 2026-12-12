@@ -10,6 +10,7 @@ let lastState = null;
 let currentView = "tabs"; // "tabs" | "bookmarks" | "history"
 let bookmarkQuery = "";
 let historyQuery = "";
+let editingGroupId = null;
 const collapsedFolders = new Set();
 
 const SVG_GROUP_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="8.2" height="8.2" rx="1.8"/><path d="M5.8 10.2v2a1.8 1.8 0 0 0 1.8 1.8h4.6A1.8 1.8 0 0 0 14 12.2V7.6a1.8 1.8 0 0 0-1.8-1.8h-2"/></svg>`;
@@ -136,10 +137,11 @@ function buildUngroupedMenuItems(ungroupedTabs) {
   return [
     {
       label: `New Tab Group with ${n} ${n === 1 ? "Tab" : "Tabs"}`,
-      onClick: () => {
-        const name = prompt("Name for new Tab Group:");
-        if (name && name.trim()) {
-          send({ type: "NEW_GROUP_FROM_UNGROUPED", name: name.trim() });
+      onClick: async () => {
+        const res = await send({ type: "NEW_GROUP_FROM_UNGROUPED", name: "Untitled" });
+        if (res?.group?.id) {
+          editingGroupId = res.group.id;
+          render();
         }
       }
     },
@@ -182,10 +184,8 @@ function buildGroupMenuItems(g) {
     {
       label: "Rename",
       onClick: () => {
-        const next = prompt("Rename Tab Group:", g.name);
-        if (next && next.trim()) {
-          send({ type: "RENAME_GROUP", groupId: g.id, name: next.trim() });
-        }
+        editingGroupId = g.id;
+        render();
       }
     },
     {
@@ -774,10 +774,12 @@ async function render() {
     const hasActiveTab = (g.tabs || []).some((t) => t.active);
 
     const gRow = document.createElement("div");
-    gRow.className = "row" + (isActive && !hasActiveTab ? " selected" : "");
+    const isEditing = editingGroupId === g.id;
+    gRow.className = "row" + ((isActive && !hasActiveTab) || isEditing ? " selected" : "");
     attachDropTarget(gRow, g.id);
 
     gRow.addEventListener("click", () => {
+      if (editingGroupId === g.id) return;
       if (isActive) {
         send({ type: "CLOSE_GROUP", groupId: g.id });
       } else {
@@ -795,10 +797,45 @@ async function render() {
     gIcon.innerHTML = SVG_GROUP_ICON;
     gRow.appendChild(gIcon);
 
-    const gTitle = document.createElement("span");
-    gTitle.className = "row-title";
-    gTitle.textContent = g.name;
-    gRow.appendChild(gTitle);
+    if (isEditing) {
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "inline-rename-input";
+      inp.value = g.name;
+      let committed = false;
+      const finish = async (save) => {
+        if (committed) return;
+        committed = true;
+        editingGroupId = null;
+        const val = inp.value.trim();
+        if (save && val && val !== g.name) {
+          await send({ type: "RENAME_GROUP", groupId: g.id, name: val });
+        } else {
+          render();
+        }
+      };
+      inp.addEventListener("click", (e) => e.stopPropagation());
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          finish(true);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          finish(false);
+        }
+      });
+      inp.addEventListener("blur", () => finish(true));
+      gRow.appendChild(inp);
+      requestAnimationFrame(() => {
+        inp.focus();
+        inp.select();
+      });
+    } else {
+      const gTitle = document.createElement("span");
+      gTitle.className = "row-title";
+      gTitle.textContent = g.name;
+      gRow.appendChild(gTitle);
+    }
 
     const right = document.createElement("span");
     right.className = "row-right";
@@ -846,9 +883,11 @@ async function render() {
 }
 
 document.getElementById("btn-new-group").addEventListener("click", async () => {
-  const name = prompt("New Tab Group name:");
-  if (name && name.trim()) {
-    await send({ type: "CREATE_GROUP", name: name.trim() });
+  const res = await send({ type: "CREATE_GROUP", name: "Untitled" });
+  if (res?.group?.id) {
+    currentView = "tabs";
+    editingGroupId = res.group.id;
+    render();
   }
 });
 
