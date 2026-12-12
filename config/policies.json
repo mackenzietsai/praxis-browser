@@ -5,6 +5,26 @@
     "DisablePocket": true,
     "DisableFirefoxAccounts": false,
     "DontCheckDefaultBrowser": true,
+    "SearchEngines": {
+      "Default": "Startpage",
+      "PreventInstalls": false,
+      "Remove": [
+        "Bing",
+        "eBay",
+        "Wikipedia (en)",
+        "Amazon.com"
+      ],
+      "Add": [
+        {
+          "Name": "Startpage",
+          "URLTemplate": "https://www.startpage.com/sp/search?query={searchTerms}",
+          "Method": "GET",
+          "Alias": "@sp",
+          "Description": "Startpage Private Search",
+          "SuggestURLTemplate": "https://www.startpage.com/osuggestions?q={searchTerms}"
+        }
+      ]
+    },
     "FirefoxHome": {
       "Search": true,
       "TopSites": false,

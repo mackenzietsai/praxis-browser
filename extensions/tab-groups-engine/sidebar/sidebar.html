@@ -2,23 +2,41 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Praxis Tab Groups</title>
+  <title>Tab Groups</title>
   <link rel="stylesheet" href="sidebar.css" />
 </head>
 <body>
   <header class="topbar">
-    <span class="brand">Tab Groups</span>
-    <div class="topbar-actions">
-      <button id="btn-hibernate-idle" title="Hibernate Idle Tabs">⏾</button>
-      <button id="btn-new-group" title="New Tab Group">＋</button>
-      <button id="btn-options" title="Whitelist &amp; Settings">⚙</button>
+    <div class="topbar-left">
+      <button id="btn-hibernate-idle" class="icon-btn" title="Hibernate Idle Tabs">
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13.2 9.8A5.6 5.6 0 1 1 6.2 2.8a4.4 4.4 0 0 0 7 7Z"/>
+        </svg>
+      </button>
+    </div>
+    <div class="topbar-right">
+      <button id="btn-new-group" class="icon-btn" title="New Tab Group">
+        <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2.5" y="2.5" width="9" height="9" rx="2"/>
+          <path d="M6.5 11.5v2a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2v-5a2 2 0 0 0-2-2h-2"/>
+          <path d="M11 8.5v4M9 10.5h4"/>
+        </svg>
+      </button>
+      <button id="btn-options" class="icon-btn" title="Whitelist &amp; Hibernation Settings">
+        <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="9" cy="9" r="2.5"/>
+          <path d="M14.7 11.1a1.2 1.2 0 0 0 .24 1.32l.04.04a1.45 1.45 0 1 1-2.05 2.05l-.04-.04a1.2 1.2 0 0 0-1.32-.24 1.2 1.2 0 0 0-.73 1.1v.12a1.45 1.45 0 1 1-2.9 0v-.06a1.2 1.2 0 0 0-.78-1.1 1.2 1.2 0 0 0-1.32.24l-.04.04a1.45 1.45 0 1 1-2.05-2.05l.04-.04a1.2 1.2 0 0 0 .24-1.32 1.2 1.2 0 0 0-1.1-.73h-.12a1.45 1.45 0 1 1 0-2.9h.06a1.2 1.2 0 0 0 1.1-.78 1.2 1.2 0 0 0-.24-1.32l-.04-.04a1.45 1.45 0 1 1 2.05-2.05l.04.04a1.2 1.2 0 0 0 1.32.24h.06a1.2 1.2 0 0 0 .73-1.1v-.12a1.45 1.45 0 1 1 2.9 0v.06a1.2 1.2 0 0 0 .73 1.1 1.2 1.2 0 0 0 1.32-.24l.04-.04a1.45 1.45 0 1 1 2.05 2.05l-.04.04a1.2 1.2 0 0 0-.24 1.32v.06a1.2 1.2 0 0 0 1.1.73h.12a1.45 1.45 0 1 1 0 2.9h-.06a1.2 1.2 0 0 0-1.1.73Z"/>
+        </svg>
+      </button>
     </div>
   </header>
 
   <main id="content">
-    <section id="groups-section"></section>
     <section id="ungrouped-section"></section>
+    <section id="groups-section"></section>
   </main>
+
+  <div id="popover-menu" class="popover hidden"></div>
 
   <script src="sidebar.js"></script>
 </body>

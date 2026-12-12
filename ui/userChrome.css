@@ -1,8 +1,38 @@
-/* Praxis Browser — Safari-Clean Minimal Chrome (ui/userChrome.css) */
+/* Praxis Browser — Safari-Clean Neutral Minimal Chrome (ui/userChrome.css) */
 
-/* 1. Hide native horizontal tab strip (Praxis Tab Groups Sidebar owns all tabs).
-   Use 0px height instead of visibility:collapse so Firefox tabbrowser & WebDriver BiDi
-   browsingContext.create lifecycle events fire cleanly without blocking. */
+/* 0. Neutral Safari Graphite Palette (strip Firefox's purple/red dark-theme tint) */
+:root[lwt-default-theme-in-dark-mode],
+:root[dialogroot] {
+  --praxis-chrome-bg: #262628;
+  --praxis-sidebar-bg: #1e1e20;
+  --praxis-field-bg: #1c1c1e;
+  --praxis-border: rgba(255, 255, 255, 0.09);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --praxis-chrome-bg: #f5f5f7;
+    --praxis-sidebar-bg: #ececee;
+    --praxis-field-bg: rgba(0, 0, 0, 0.06);
+    --praxis-border: rgba(0, 0, 0, 0.09);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --praxis-chrome-bg: #262628;
+    --praxis-sidebar-bg: #1e1e20;
+    --praxis-field-bg: #1b1b1d;
+    --praxis-border: rgba(255, 255, 255, 0.09);
+    --toolbar-bgcolor: #262628 !important;
+    --lwt-accent-color: #262628 !important;
+    --toolbar-field-background-color: #1b1b1d !important;
+    --toolbar-field-focus-background-color: #161618 !important;
+    --sidebar-background-color: #1e1e20 !important;
+  }
+}
+
+/* 1. Hide native horizontal tab strip (0px height preserves BiDi tab creation) */
 #TabsToolbar {
   height: 0 !important;
   min-height: 0 !important;
@@ -12,20 +42,22 @@
   pointer-events: none !important;
 }
 
-/* 2. Unified Safari-style top chrome (ZERO divider line between nav-bar and bookmarks bar) */
+/* 2. Unified Safari-style neutral gray top chrome (ZERO divider between nav-bar & bookmarks) */
 #navigator-toolbox {
-  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent) !important;
+  background-color: var(--praxis-chrome-bg) !important;
+  background-image: none !important;
+  border-bottom: 1px solid var(--praxis-border) !important;
 }
 
 #nav-bar {
   min-height: 40px !important;
   padding-top: 7px !important;
-  padding-bottom: 5px !important;
+  padding-bottom: 4px !important;
   padding-inline: 10px !important;
-  border-top: none !important;
-  border-bottom: none !important;
-  box-shadow: none !important;
+  background-color: var(--praxis-chrome-bg) !important;
   background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 #PersonalToolbar {
@@ -33,12 +65,13 @@
   padding-top: 1px !important;
   padding-bottom: 6px !important;
   padding-inline: 10px !important;
-  border-top: none !important;
-  border-bottom: none !important;
+  background-color: var(--praxis-chrome-bg) !important;
+  background-image: none !important;
+  border: none !important;
   box-shadow: none !important;
 }
 
-/* 3. Pixel-aligned macOS traffic lights vertically centered with nav-bar icons & URL bar */
+/* 3. Pixel-aligned macOS traffic lights vertically centered with nav-bar */
 @media (-moz-platform: macos) {
   #nav-bar {
     padding-left: 78px !important;
@@ -54,7 +87,7 @@
   }
 }
 
-/* 4. Safari-sleek 28px URL / Search Bar — roomy, calm, zero remote-control red stripes */
+/* 4. Safari-sleek 28px URL / Search Bar — neutral, roomy, zero BiDi red stripes */
 #urlbar-container {
   --urlbar-container-height: 30px !important;
   min-height: 30px !important;
@@ -72,54 +105,58 @@
 
 #urlbar-background {
   border-radius: 7px !important;
-  border: 1px solid color-mix(in srgb, currentColor 8%, transparent) !important;
+  border: 1px solid var(--praxis-border) !important;
   background-image: none !important;
-  background-color: color-mix(in srgb, currentColor 6%, transparent) !important;
+  background-color: var(--praxis-field-bg) !important;
   box-shadow: none !important;
 }
 
 #urlbar[focused="true"] #urlbar-background {
-  border-color: var(--focus-outline-color, #0a84ff) !important;
-  background-color: var(--toolbar-field-focus-background-color) !important;
+  border-color: #0a84ff !important;
 }
 
-/* Remove Firefox's loud WebDriver BiDi robot icon & red barber-pole stripes */
+/* Completely suppress Firefox's loud WebDriver BiDi robot icon & red barber-pole stripes */
 #remote-control-box,
-#urlbar[remote-control] #remote-control-box {
-  display: none !important;
-}
-
-:root[remotecontrol] #urlbar-background,
-:root[remotecontrol] #urlbar-input-container {
-  background-image: none !important;
-}
-
-/* Keep the search engine switcher compact so the URL bar feels spacious like Safari */
+#urlbar[remote-control] #remote-control-box,
 #urlbar-searchmode-switcher {
   display: none !important;
 }
 
-/* 5. Minimalist Sidebar Header & Thin Divider */
+:root[remotecontrol] #urlbar-background,
+:root[remotecontrol] #urlbar-input-container,
+:root[remotecontrol] #nav-bar,
+:root[remotecontrol] #navigator-toolbox {
+  background-image: none !important;
+}
+
+/* 5. Replace Firefox's oversized default globe favicon in Bookmarks Bar with crisp 13px Apple SF-style globe */
+#PlacesToolbarItems .bookmark-item:not([container]) > .toolbarbutton-icon[src="chrome://global/skin/icons/defaultFavicon.svg"],
+#PlacesToolbarItems .bookmark-item:not([container]):not([image]) > .toolbarbutton-icon {
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%2398989d' stroke-width='1.2'%3E%3Ccircle cx='8' cy='8' r='6.2'/%3E%3Cellipse cx='8' cy='8' rx='3' ry='6.2'/%3E%3Cline x1='1.8' y1='8' x2='14.2' y2='8'/%3E%3Cline x1='2.8' y1='5' x2='13.2' y2='5'/%3E%3Cline x1='2.8' y1='11' x2='13.2' y2='11'/%3E%3C/svg%3E") !important;
+  width: 13px !important;
+  height: 13px !important;
+  opacity: 0.85 !important;
+}
+
+/* 6. Seamless Safari-style Sidebar (remove redundant Firefox sidebar header bar) */
 #sidebar-header {
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  padding: 6px 10px !important;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent) !important;
+  display: none !important;
 }
 
 #sidebar-splitter {
   width: 1px !important;
   min-width: 1px !important;
   border: none !important;
-  background-color: color-mix(in srgb, currentColor 10%, transparent) !important;
+  background-color: var(--praxis-border) !important;
 }
 
 #sidebar-box {
-  min-width: 220px !important;
-  max-width: 360px !important;
+  background-color: var(--praxis-sidebar-bg) !important;
+  min-width: 230px !important;
+  max-width: 340px !important;
 }
 
-/* 6. Subtle secondary chrome buttons */
+/* 7. Subtle secondary chrome buttons */
 #firefox-view-button,
 #alltabs-button,
 #unified-extensions-button[attention="false"] {
