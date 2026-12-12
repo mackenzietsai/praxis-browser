@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Installs ONLY the verified finished dist/ + clean Firefox 162.0 runtime as /Applications/Praxis Browser.app
+# Installs ONLY the verified finished dist/ + clean Firefox 162.0 runtime as a
+# 100% self-contained /Applications/Praxis Browser.app bundle.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist"
 RUNTIME_APP="$ROOT/.runtime/Firefox.app"
 TARGET_APP="/Applications/Praxis Browser.app"
-INSTALL_DIR="$HOME/.local/share/praxis-browser"
-BIN_DIR="$HOME/.local/bin"
+REAL_HOME="$(dscl . -read /Users/"$(id -un)" NFSHomeDirectory | awk '{print $2}')"
+BIN_DIR="$REAL_HOME/.local/bin"
 
 if [[ ! -d "$DIST/extensions/tab-groups-engine" ]]; then
   echo "ERROR: Run scripts/build.sh first to generate dist/." >&2
@@ -18,36 +19,32 @@ if [[ ! -d "$RUNTIME_APP" ]]; then
   exit 1
 fi
 
-# 1. Install finished dist assets to ~/.local/share/praxis-browser
-mkdir -p "$INSTALL_DIR" "$BIN_DIR"
-rm -rf "$INSTALL_DIR"/*
-cp -R "$DIST"/* "$INSTALL_DIR/"
-
-# 2. Deploy standalone /Applications/Praxis Browser.app using clean Firefox 162.0
+# 1. Deploy standalone /Applications/Praxis Browser.app using clean Firefox 162.0
 rm -rf "$TARGET_APP"
 ditto "$RUNTIME_APP" "$TARGET_APP"
 xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
 
-# Embed policies.json inside the app distribution directory
-mkdir -p "$TARGET_APP/Contents/Resources/distribution"
-cp "$INSTALL_DIR/config/policies.json" "$TARGET_APP/Contents/Resources/distribution/policies.json"
+# 2. Bundle finished dist/ assets directly inside the .app (immune to $HOME overrides)
+mkdir -p "$TARGET_APP/Contents/Resources/praxis" "$TARGET_APP/Contents/Resources/distribution"
+cp -R "$DIST"/* "$TARGET_APP/Contents/Resources/praxis/"
+cp "$DIST/config/policies.json" "$TARGET_APP/Contents/Resources/distribution/policies.json"
 
-# Wrap launcher so clicking Praxis Browser.app applies user.js/userChrome.css, starts BiDi, and auto-loads extensions
+# 3. Wrap launcher so Finder/Spotlight/Dock launch applies UI/config, starts BiDi, and auto-loads extensions
 cat > "$TARGET_APP/Contents/MacOS/praxis-launcher" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 APP_MACOS="$(cd "$(dirname "$0")" && pwd)"
-INSTALL_DIR="$HOME/.local/share/praxis-browser"
+PRAXIS_RES="$(cd "$APP_MACOS/../Resources/praxis" && pwd)"
 PROFILE_DIR="$HOME/Library/Application Support/PraxisBrowser/default"
 PORT="${PRAXIS_BIDI_PORT:-9222}"
 
 mkdir -p "$PROFILE_DIR/chrome"
-cp "$INSTALL_DIR/config/user.js" "$PROFILE_DIR/user.js"
-cp "$INSTALL_DIR/ui/userChrome.css" "$PROFILE_DIR/chrome/userChrome.css"
-cp "$INSTALL_DIR/ui/userContent.css" "$PROFILE_DIR/chrome/userContent.css"
+cp "$PRAXIS_RES/config/user.js" "$PROFILE_DIR/user.js"
+cp "$PRAXIS_RES/ui/userChrome.css" "$PROFILE_DIR/chrome/userChrome.css"
+cp "$PRAXIS_RES/ui/userContent.css" "$PROFILE_DIR/chrome/userContent.css"
 
 # Auto-load bundled Tab Groups & Notion Guardian extensions once BiDi is listening
-PRAXIS_BIDI_PORT="$PORT" /usr/bin/python3 "$INSTALL_DIR/agent-bridge/bootstrap_extensions.py" "$INSTALL_DIR/extensions" >/dev/null 2>&1 &
+PRAXIS_BIDI_PORT="$PORT" /usr/bin/python3 "$PRAXIS_RES/agent-bridge/bootstrap_extensions.py" "$PRAXIS_RES/extensions" >/dev/null 2>&1 &
 
 exec "$APP_MACOS/firefox" \
   -profile "$PROFILE_DIR" \
@@ -62,17 +59,17 @@ chmod +x "$TARGET_APP/Contents/MacOS/praxis-launcher"
 /usr/libexec/PlistBuddy -c "Set :CFBundleName Praxis Browser" "$TARGET_APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Praxis Browser" "$TARGET_APP/Contents/Info.plist" 2>/dev/null || \
   /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Praxis Browser" "$TARGET_APP/Contents/Info.plist"
-# Re-sign ad-hoc so macOS LaunchServices launches the customized bundle cleanly
 codesign --force --deep --sign - "$TARGET_APP" >/dev/null 2>&1 || true
 
-# 3. CLI convenience shim
+# 4. CLI convenience shim in real user home
+mkdir -p "$BIN_DIR"
 cat > "$BIN_DIR/praxis-browser" <<'EOF'
 #!/usr/bin/env bash
 exec "/Applications/Praxis Browser.app/Contents/MacOS/praxis-launcher" "$@"
 EOF
 chmod +x "$BIN_DIR/praxis-browser"
 
-echo "Deployed finished Praxis Browser to: $TARGET_APP"
-echo "Runtime assets: $INSTALL_DIR"
+echo "Deployed self-contained Praxis Browser to: $TARGET_APP"
+echo "Bundled assets: $TARGET_APP/Contents/Resources/praxis"
 echo "CLI launcher:   $BIN_DIR/praxis-browser"
-echo "MCP Server:     /usr/bin/python3 $INSTALL_DIR/agent-bridge/mcp_server.py"
+echo "MCP Server:     /usr/bin/python3 \"$TARGET_APP/Contents/Resources/praxis/agent-bridge/mcp_server.py\""
