@@ -123,7 +123,15 @@ def main() -> None:
                     window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0, clientX: spRect.x + 102, clientY: 300 }));
                     const sbDragged = rect("#sidebar-box");
 
+                    gBrowser.addTab("about:blank", {
+                      inBackground: true,
+                      forceNotRemote: true,
+                      skipAnimation: true,
+                      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+                    });
                     const navBg = getComputedStyle(document.getElementById("nav-bar")).backgroundColor;
+                    const activeTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab[selected] .tab-background")).backgroundColor;
+                    const inactiveTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab:not([selected]) .tab-background")).backgroundColor;
                     const sbBg = getComputedStyle(document.getElementById("sidebar-box")).backgroundColor;
                     const sbShadow = getComputedStyle(document.getElementById("sidebar-box")).boxShadow;
                     const bc = document.querySelector(".browserContainer");
@@ -138,12 +146,6 @@ def main() -> None:
                     document.documentElement.removeAttribute("inFullscreen");
 
                     // Verify Customize Toolbar Mode keeps #navigator-toolbox visible and Overflow Menu unclipped
-                    gBrowser.addTab("about:blank", {
-                      inBackground: true,
-                      forceNotRemote: true,
-                      skipAnimation: true,
-                      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
-                    });
                     gCustomizeMode.setTab(gBrowser.selectedTab);
                     for (let i = 0; i < 20; i++) {
                       if (document.documentElement.hasAttribute("customizing")) break;
@@ -181,6 +183,8 @@ def main() -> None:
                       picker,
                       menubar,
                       navBg,
+                      activeTabBg,
+                      inactiveTabBg,
                       sbBg,
                       sbShadow,
                       bcRadius
@@ -226,7 +230,9 @@ def main() -> None:
         assert res["toolboxParentAfterExit"] == "praxis-right-pane", f"Toolbox not restored to praxis-right-pane: {res['toolboxParentAfterExit']}"
         if not is_mac:
             assert res["menubar"] and res["menubar"]["h"] >= 24, f"Linux menubar missing: {res['menubar']}"
-        print(f"QA_AUDIT_13_OF_13_PASSED ({res['platform']})!")
+        assert res["activeTabBg"] == res["navBg"], f"Active tab does not merge with toolbar: {res['activeTabBg']} != {res['navBg']}"
+        assert res["inactiveTabBg"] != res["activeTabBg"], f"Inactive tab same color as active tab: {res['inactiveTabBg']}"
+        print(f"QA_AUDIT_14_OF_14_PASSED ({res['platform']})!")
     finally:
         proc.terminate()
         try:

@@ -194,12 +194,13 @@
 .tab-background {
   margin: 0 !important;
   border-radius: 0 !important;
-  box-shadow: none !important;
-  background: var(--praxis-tab-inactive-bg) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22) !important;
+  background-color: var(--praxis-tab-inactive-bg) !important;
+  border-top: 1px solid rgba(0, 0, 0, 0.35) !important;
   border-right: 1px solid var(--praxis-border) !important;
 }
 
-.tabbrowser-tab:not([selected="true"]) .tab-label {
+.tabbrowser-tab:not([selected]) .tab-label {
   opacity: 0.68 !important;
 }
 
@@ -215,12 +216,15 @@
   opacity: 0.48 !important;
 }
 
-/* Foreground active tab pops forward seamlessly into the toolbar tone */
-.tabbrowser-tab[selected="true"] .tab-background {
-  background: var(--praxis-chrome-bg) !important;
+/* Foreground active tab pops forward seamlessly into the toolbar tone (Safari-style) */
+.tabbrowser-tab[selected] .tab-background {
+  background-color: var(--praxis-chrome-bg) !important;
+  border-top: none !important;
+  border-right: none !important;
+  box-shadow: none !important;
 }
 
-.tabbrowser-tab[selected="true"] .tab-label {
+.tabbrowser-tab[selected] .tab-label {
   opacity: 1 !important;
   font-weight: 500 !important;
 }
@@ -242,6 +246,8 @@
 #tabbrowser-arrowscrollbox-periphery {
   margin-inline-end: 0 !important;
   padding-inline-end: 0 !important;
+  background-color: var(--praxis-tab-inactive-bg) !important;
+  border-top: 1px solid rgba(0, 0, 0, 0.35) !important;
 }
 
 /* =========================================================================
