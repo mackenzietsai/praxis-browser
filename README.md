@@ -10,4 +10,4 @@ Custom cross-platform Firefox (Gecko) Overlay Distribution built for macOS (Appl
 5. **Ego Lite Parity Agent Bridge (`agent-bridge/`)** — zero-dependency Python 3 MCP server speaking Firefox WebDriver BiDi directly to your real logged-in profile (`praxis_browser_list_tabs`, `open`, `goto`, `snapshot`, `act`, `screenshot`, Task Space isolation).
 
 ## Storage Rule
-All source, dev profiles, downloads, and build outputs live strictly on `an external workspace volume (praxis-browser/)`. Only the verified finished package in `dist/` is installed to built-in disks via `scripts/install-macos.sh` or `scripts/install-linux.sh`.
+All source, dev profiles, downloads, and build outputs live on an external workspace volume (`praxis-browser/`). Only the verified finished package in `dist/` is installed to built-in disks via `scripts/install-macos.sh` or `scripts/install-linux.sh`.
