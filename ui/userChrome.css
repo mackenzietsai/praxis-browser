@@ -296,24 +296,45 @@
 }
 
 @media (-moz-platform: linux) {
-  /* Hide Linux Alt-menubar unless actively invoked so nav-bar stays a clean single row */
-  #toolbar-menubar[autohide="true"][inactive="true"],
-  #toolbar-menubar[autohide="true"]:not([inactive="false"]) {
-    display: none !important;
+  /* Keep Linux Menu Bar (File, Edit, View, History, Bookmarks, Tools, Help) visible on top */
+  #toolbar-menubar {
+    order: 0 !important;
+    display: flex !important;
+    visibility: visible !important;
+    min-height: 28px !important;
+    padding-top: 2px !important;
+    padding-bottom: 2px !important;
+    padding-inline: 10px !important;
+    background-color: var(--praxis-chrome-bg) !important;
+    border: none !important;
+  }
+  :root:not([chromehidden~="toolbar"]) #toolbar-menubar {
+    padding-left: 162px !important;
+  }
+  :root:not([chromehidden~="toolbar"]):has(#sidebar-box[checked="true"]:not([hidden])) #toolbar-menubar {
+    padding-left: 10px !important;
   }
   #nav-bar-customization-target {
     flex-wrap: nowrap !important;
     align-items: center !important;
   }
   :root:not([chromehidden~="toolbar"]) #nav-bar {
-    padding-left: 128px !important;
-  }
-  :root:not([chromehidden~="toolbar"]):has(#sidebar-box[checked="true"]:not([hidden])) #nav-bar {
     padding-left: 10px !important;
+    padding-top: 5px !important;
+    padding-bottom: 5px !important;
+  }
+  :root:not([chromehidden~="toolbar"]) #urlbar-container {
+    display: flex !important;
+    align-items: center !important;
+    padding-block: 0 !important;
+  }
+  :root:not([chromehidden~="toolbar"]) #urlbar {
+    top: auto !important;
+    margin-block: auto !important;
   }
   :root:not([chromehidden~="toolbar"]) .titlebar-buttonbox-container {
     position: fixed !important;
-    top: 8px !important;
+    top: 4px !important;
     left: 10px !important;
     z-index: 200 !important;
     visibility: visible !important;
@@ -326,10 +347,11 @@
     margin: 0 !important;
     padding: 0 !important;
   }
+  /* Clear GNOME's 3 circular window buttons cleanly (x=122) with zero overlap */
   :root:not([chromehidden~="toolbar"]) #sidebar-button {
     position: fixed !important;
-    top: 6px !important;
-    left: 96px !important;
+    top: 2px !important;
+    left: 122px !important;
     z-index: 210 !important;
   }
 }
