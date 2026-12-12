@@ -695,9 +695,27 @@ browser.runtime.onMessage.addListener(async (msg) => {
       await hibernateTab(msg.tabId);
       return { ok: true };
 
-    case "CLOSE_TAB":
-      await browser.tabs.remove(msg.tabId);
+    case "CLOSE_TAB": {
+      const tabId = Number(msg.tabId);
+      try {
+        await browser.tabs.remove(tabId);
+      } catch (err) {
+        console.warn("[PraxisTabGroups] tabs.remove fallback:", err);
+      }
+      // Always prune stale tabId from groups and force UI state refresh
+      tabLastActive.delete(tabId);
+      let changed = false;
+      for (const g of state.groups) {
+        const idx = g.tabIds.indexOf(tabId);
+        if (idx !== -1) {
+          g.tabIds.splice(idx, 1);
+          changed = true;
+        }
+      }
+      if (changed) await persistState(true);
+      else broadcastStateUpdate();
       return { ok: true };
+    }
 
     case "HIBERNATE_ALL_IDLE":
       await runIdleHibernateSweep();

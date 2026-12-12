@@ -127,7 +127,10 @@ function buildTabMenuItems(tab, currentGroupId) {
   items.push({
     label: currentGroupId ? "Remove from Tab Group" : "Close Tab",
     danger: true,
-    onClick: () => send({ type: "CLOSE_TAB", tabId: tab.id })
+    onClick: async () => {
+      await send({ type: "CLOSE_TAB", tabId: tab.id });
+      await render();
+    }
   });
   return items;
 }
