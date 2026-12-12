@@ -6,6 +6,7 @@ const popover = document.getElementById("popover-menu");
 
 let ungroupedExpanded = true;
 let lastState = null;
+let currentView = "tabs"; // "tabs" | "bookmarks" | "history"
 
 const SVG_GROUP_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="8.2" height="8.2" rx="1.8"/><path d="M5.8 10.2v2a1.8 1.8 0 0 0 1.8 1.8h4.6A1.8 1.8 0 0 0 14 12.2V7.6a1.8 1.8 0 0 0-1.8-1.8h-2"/></svg>`;
 const SVG_WORKSPACE_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="2" y1="6" x2="14" y2="6"/></svg>`;
@@ -261,7 +262,109 @@ function makeTabRow(tab, currentGroupId) {
   return row;
 }
 
+async function renderBookmarksView() {
+  ungroupedSection.innerHTML = "";
+  groupsSection.innerHTML = "";
+
+  const back = document.createElement("button");
+  back.className = "back-btn";
+  back.textContent = "‹ Tab Groups";
+  back.addEventListener("click", () => {
+    currentView = "tabs";
+    render();
+  });
+  ungroupedSection.appendChild(back);
+
+  const heading = document.createElement("div");
+  heading.className = "section-heading";
+  heading.textContent = "Bookmarks";
+  groupsSection.appendChild(heading);
+
+  const tree = await browser.bookmarks.getTree();
+  const flatten = (nodes, depth = 0) => {
+    for (const node of nodes) {
+      if (node.url) {
+        const row = document.createElement("div");
+        row.className = "row tab-row";
+        row.style.paddingLeft = `${10 + Math.min(depth, 3) * 12}px`;
+        row.addEventListener("click", () => browser.tabs.create({ url: node.url }));
+        const icon = document.createElement("img");
+        icon.className = "tab-favicon";
+        icon.src = FALLBACK_GLOBE_DATA_URI;
+        row.appendChild(icon);
+        const title = document.createElement("span");
+        title.className = "row-title";
+        title.textContent = node.title || node.url;
+        title.title = node.url;
+        row.appendChild(title);
+        groupsSection.appendChild(row);
+      } else if (node.children && node.children.length > 0) {
+        if (node.title && depth > 0) {
+          const folder = document.createElement("div");
+          folder.className = "section-heading";
+          folder.style.paddingLeft = `${10 + Math.min(depth - 1, 2) * 10}px`;
+          folder.textContent = node.title;
+          groupsSection.appendChild(folder);
+        }
+        flatten(node.children, depth + 1);
+      }
+    }
+  };
+  flatten(tree, 0);
+}
+
+async function renderHistoryView() {
+  ungroupedSection.innerHTML = "";
+  groupsSection.innerHTML = "";
+
+  const back = document.createElement("button");
+  back.className = "back-btn";
+  back.textContent = "‹ Tab Groups";
+  back.addEventListener("click", () => {
+    currentView = "tabs";
+    render();
+  });
+  ungroupedSection.appendChild(back);
+
+  const heading = document.createElement("div");
+  heading.className = "section-heading";
+  heading.textContent = "Recent History";
+  groupsSection.appendChild(heading);
+
+  const items = await browser.history.search({ text: "", maxResults: 60 });
+  for (const item of items) {
+    if (!item.url) continue;
+    const row = document.createElement("div");
+    row.className = "row tab-row";
+    row.addEventListener("click", () => browser.tabs.create({ url: item.url }));
+    const icon = document.createElement("img");
+    icon.className = "tab-favicon";
+    icon.src = FALLBACK_GLOBE_DATA_URI;
+    row.appendChild(icon);
+    const title = document.createElement("span");
+    title.className = "row-title";
+    title.textContent = item.title || item.url;
+    title.title = item.url;
+    row.appendChild(title);
+    groupsSection.appendChild(row);
+  }
+}
+
+function syncFooterHighlight() {
+  document.getElementById("btn-footer-bookmarks").classList.toggle("active-view", currentView === "bookmarks");
+  document.getElementById("btn-footer-history").classList.toggle("active-view", currentView === "history");
+}
+
 async function render() {
+  syncFooterHighlight();
+  if (currentView === "bookmarks") {
+    await renderBookmarksView();
+    return;
+  }
+  if (currentView === "history") {
+    await renderHistoryView();
+    return;
+  }
   const state = await send({ type: "GET_STATE" });
   if (!state) return;
   lastState = state;
@@ -431,13 +534,13 @@ document.getElementById("btn-options").addEventListener("click", () => {
 });
 
 document.getElementById("btn-footer-bookmarks").addEventListener("click", () => {
-  browser.tabs.create({ url: "chrome://browser/content/places/places.xhtml" }).catch(() => {
-    browser.tabs.create({ url: "about:preferences" });
-  });
+  currentView = currentView === "bookmarks" ? "tabs" : "bookmarks";
+  render();
 });
 
 document.getElementById("btn-footer-history").addEventListener("click", () => {
-  browser.tabs.create({ url: "about:home" });
+  currentView = currentView === "history" ? "tabs" : "history";
+  render();
 });
 
 browser.runtime.onMessage.addListener((msg) => {

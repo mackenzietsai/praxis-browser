@@ -3,9 +3,9 @@
   --bg: #ececee;
   --text: #1d1d1f;
   --muted: #6e6e73;
-  --accent: #0a84ff;
-  --selected-bg: #0a84ff;
-  --selected-text: #ffffff;
+  --accent: AccentColor;
+  --selected-bg: AccentColor;
+  --selected-text: AccentColorText;
   --popover-bg: rgba(246, 246, 248, 0.96);
   --popover-border: rgba(0, 0, 0, 0.12);
   --divider: rgba(0, 0, 0, 0.08);
@@ -16,9 +16,9 @@
     --bg: #222224;
     --text: #ececef;
     --muted: #8e8e93;
-    --accent: #0a84ff;
-    --selected-bg: #1e6fd9;
-    --selected-text: #ffffff;
+    --accent: AccentColor;
+    --selected-bg: AccentColor;
+    --selected-text: AccentColorText;
     --popover-bg: rgba(44, 44, 46, 0.97);
     --popover-border: rgba(255, 255, 255, 0.14);
     --divider: rgba(255, 255, 255, 0.09);
@@ -44,14 +44,35 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Leave clean breathing room on the left for macOS traffic lights inside full-height sidebar */
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 40px;
-  padding: 6px 10px 4px 76px;
+  height: 36px;
+  padding: 6px 10px 4px 10px;
   flex-shrink: 0;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.footer-row.active-view {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+.footer-row.active-view .footer-icon {
+  color: var(--selected-text);
 }
 
 .topbar-right {
