@@ -133,31 +133,44 @@
 }
 
 /* =========================================================================
-   2. Resizable Clean Sidebar (collapses 100% cleanly with ZERO left gap!)
+   2. Full-Height Safari Left Sidebar (top-to-bottom, shifts chrome right!)
+      Proven from Firefox 162 browser-sidebar.js L2173-2307:
+      OPEN  => #sidebar-box[checked="true"]:not([hidden])
+      CLOSE => checked removed + hidden="" -> snaps cleanly to margin-left: 0
    ========================================================================= */
+:root {
+  --praxis-sidebar-w: 256px;
+}
+
 #sidebar-header {
   display: none !important;
 }
 
-#sidebar-box {
-  background-color: var(--praxis-sidebar-bg) !important;
-  min-width: 190px !important;
-  max-width: 420px !important;
-}
-
-#sidebar-box[hidden],
-#sidebar-box[hidden="true"] {
+#sidebar-splitter {
   display: none !important;
 }
 
-#sidebar-splitter {
-  width: 4px !important;
-  min-width: 4px !important;
-  margin-inline: -2px !important;
-  border: none !important;
-  border-inline-start: 1px solid var(--praxis-border) !important;
-  background: transparent !important;
-  cursor: col-resize !important;
+#sidebar-box[hidden],
+#sidebar-box:not([checked="true"]) {
+  display: none !important;
+}
+
+:root:has(#sidebar-box[checked="true"]:not([hidden])) #sidebar-box {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  bottom: 0 !important;
+  width: var(--praxis-sidebar-w) !important;
+  min-width: var(--praxis-sidebar-w) !important;
+  max-width: var(--praxis-sidebar-w) !important;
+  z-index: 60 !important;
+  background-color: var(--praxis-sidebar-bg) !important;
+  border-right: 1px solid var(--praxis-border) !important;
+}
+
+:root:has(#sidebar-box[checked="true"]:not([hidden])) #navigator-toolbox,
+:root:has(#sidebar-box[checked="true"]:not([hidden])) #tabbrowser-tabbox {
+  margin-left: var(--praxis-sidebar-w) !important;
 }
 
 /* =========================================================================
@@ -166,6 +179,9 @@
 @media (-moz-platform: macos) {
   #nav-bar {
     padding-left: 74px !important;
+  }
+  :root:has(#sidebar-box[checked="true"]:not([hidden])) #nav-bar {
+    padding-left: 10px !important;
   }
   .titlebar-buttonbox-container {
     position: fixed !important;

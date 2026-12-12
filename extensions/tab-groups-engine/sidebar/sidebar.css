@@ -48,8 +48,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 36px;
-  padding: 6px 10px 4px 10px;
+  height: 40px;
+  padding: 6px 10px 4px 76px;
   flex-shrink: 0;
 }
 
