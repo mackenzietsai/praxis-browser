@@ -137,8 +137,28 @@ def main() -> None:
                     const btnInFullscreen = getComputedStyle(document.getElementById("sidebar-button")).display;
                     document.documentElement.removeAttribute("inFullscreen");
 
+                    // Verify Customize Toolbar Mode keeps #navigator-toolbox visible and Overflow Menu unclipped
+                    gBrowser.addTab("about:blank", {
+                      inBackground: true,
+                      forceNotRemote: true,
+                      skipAnimation: true,
+                      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+                    });
+                    gCustomizeMode.setTab(gBrowser.selectedTab);
+                    for (let i = 0; i < 20; i++) {
+                      if (document.documentElement.hasAttribute("customizing")) break;
+                      await new Promise(r => setTimeout(r, 100));
+                    }
+                    await new Promise(r => setTimeout(r, 200));
+                    const custActive = document.documentElement.hasAttribute("customizing");
+                    const custToolbox = rect("#navigator-toolbox");
+                    const custPalette = rect("#customization-palette-container");
+                    const custPanel = rect("#customization-panel-container");
+                    const custBack = rect("#back-button");
+
                     done({
                       platform: AppConstants.platform,
+                      winW: window.innerWidth,
                       winH: window.innerHeight,
                       rightPane,
                       ext1: Boolean(a1?.isActive),
@@ -151,6 +171,11 @@ def main() -> None:
                       sbDragged,
                       savedWidthPref,
                       btnInFullscreen,
+                      custActive,
+                      custToolbox,
+                      custPalette,
+                      custPanel,
+                      custBack,
                       backClosed,
                       urlClosed,
                       picker,
@@ -166,6 +191,15 @@ def main() -> None:
             },
         )["value"]
 
+        res["toolboxParentAfterExit"] = send_cmd(
+            s,
+            4,
+            "WebDriver:ExecuteScript",
+            {
+                "script": "try { gCustomizeMode.exit(); } catch (e) {} document.getElementById('navigator-toolbox')?.dispatchEvent(new CustomEvent('aftercustomization')); return document.getElementById('navigator-toolbox')?.parentElement?.id || null;",
+                "args": [],
+            },
+        )["value"]
         print(json.dumps(res, indent=2))
         assert res["rightPane"], "Missing #praxis-right-pane"
         assert res["ext1"] and res["ext2"], f"Extensions inactive: {res['ext1']}, {res['ext2']}"
@@ -183,9 +217,16 @@ def main() -> None:
         for name in ("navBg", "sbBg"):
             rgb = parse_rgb(res[name])
             assert rgb and abs(rgb[2] - rgb[0]) <= 4, f"Purple tint detected in {name}: {res[name]}"
+        assert res["custActive"], "Customize Mode failed to activate"
+        assert res["custToolbox"] and res["custToolbox"]["w"] == res["winW"] and res["custToolbox"]["h"] > 0, f"Customize Mode toolbox hidden/wrong width: {res['custToolbox']}"
+        assert res["custPalette"] and res["custPalette"]["w"] >= 500, f"Customize Mode palette crushed: {res['custPalette']}"
+        assert res["custPanel"] and res["custPanel"]["r"] <= res["winW"], f"Customize Mode Overflow Menu clipped: {res['custPanel']}"
+        if is_mac:
+            assert res["custBack"] and res["custBack"]["x"] >= 110, f"Customize Mode nav-bar overlapped traffic lights: {res['custBack']}"
+        assert res["toolboxParentAfterExit"] == "praxis-right-pane", f"Toolbox not restored to praxis-right-pane: {res['toolboxParentAfterExit']}"
         if not is_mac:
             assert res["menubar"] and res["menubar"]["h"] >= 24, f"Linux menubar missing: {res['menubar']}"
-        print(f"QA_AUDIT_12_OF_12_PASSED ({res['platform']})!")
+        print(f"QA_AUDIT_13_OF_13_PASSED ({res['platform']})!")
     finally:
         proc.terminate()
         try:
