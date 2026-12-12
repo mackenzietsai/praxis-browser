@@ -621,7 +621,7 @@ function setupContextMenus() {
   browser.menus.removeAll().then(() => {
     browser.menus.create({
       id: "praxis-hibernate-tab",
-      title: "Hibernate Tab (0 RAM)",
+      title: "Unload Tab (0 RAM)",
       contexts: ["tab"]
     });
     browser.menus.create({

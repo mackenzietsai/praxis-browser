@@ -3,6 +3,7 @@
 @media (prefers-color-scheme: light) {
   :root {
     --praxis-chrome-bg: #f5f5f7;
+    --praxis-tab-inactive-bg: #e5e5e8;
     --praxis-sidebar-bg: #ececee;
     --praxis-field-bg: rgba(0, 0, 0, 0.06);
     --praxis-border: rgba(0, 0, 0, 0.1);
@@ -13,9 +14,10 @@
   :root,
   #main-window {
     --praxis-chrome-bg: #262628;
+    --praxis-tab-inactive-bg: #1a1a1c;
     --praxis-sidebar-bg: #222224;
     --praxis-field-bg: #1b1b1d;
-    --praxis-border: rgba(255, 255, 255, 0.1);
+    --praxis-border: rgba(255, 255, 255, 0.09);
     --toolbar-bgcolor: #262628 !important;
     --lwt-accent-color: #262628 !important;
     --toolbox-bgcolor: #262628 !important;
@@ -29,13 +31,20 @@
   }
 }
 
-/* Strip Firefox's default purple-slate background from every chrome container */
+/* Strip Firefox's default purple-slate background and rounded content corners */
 #main-window,
 #browser,
 #appcontent,
-#tabbrowser-tabbox {
+#tabbrowser-tabbox,
+#tabbrowser-tabpanels,
+.browserContainer,
+.browserStack {
   background-color: var(--praxis-chrome-bg) !important;
   background-image: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  border: none !important;
 }
 
 /* =========================================================================
@@ -75,15 +84,16 @@
 }
 
 /* Safari-style Horizontal Tab Bar BELOW Bookmarks Bar:
-   - Auto-collapses cleanly when only 1 visible tab exists
-   - Appears seamlessly with ZERO top border when 2+ visible tabs exist */
+   - Recessed darker background for inactive tabs; foreground active tab matches #262628
+   - Auto-collapses cleanly when only 1 visible tab exists */
 #TabsToolbar {
   order: 3 !important;
-  background-color: var(--praxis-chrome-bg) !important;
+  background-color: var(--praxis-tab-inactive-bg) !important;
   background-image: none !important;
   border: none !important;
   box-shadow: none !important;
   padding: 0 !important;
+  margin: 0 !important;
   min-height: 28px !important;
 }
 
@@ -104,27 +114,40 @@
 }
 
 #tabbrowser-tabs {
-  --tab-min-height: 27px !important;
-  min-height: 27px !important;
+  --tab-min-height: 28px !important;
+  min-height: 28px !important;
   border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
 }
 
 .tabbrowser-tab {
   flex: 1 1 0 !important;
   max-width: none !important;
-  padding-inline: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
 }
 
 .tab-background {
-  margin-block: 0 !important;
+  margin: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
-  background: transparent !important;
+  background: var(--praxis-tab-inactive-bg) !important;
   border-right: 1px solid var(--praxis-border) !important;
 }
 
+.tabbrowser-tab:not([selected="true"]) .tab-label {
+  opacity: 0.62 !important;
+}
+
+/* Foreground active tab pops forward seamlessly into the toolbar tone (Safari style) */
 .tabbrowser-tab[selected="true"] .tab-background {
-  background: color-mix(in srgb, currentColor 8%, transparent) !important;
+  background: var(--praxis-chrome-bg) !important;
+}
+
+.tabbrowser-tab[selected="true"] .tab-label {
+  opacity: 1 !important;
+  font-weight: 500 !important;
 }
 
 .tab-content {
@@ -132,11 +155,21 @@
   padding-inline: 10px !important;
 }
 
+/* Flush New Tab (+) button on right edge with zero wasted trailing space */
+#tabs-newtab-button,
+#new-tab-button {
+  margin: 0 !important;
+  padding-inline: 4px !important;
+}
+
+#tabbrowser-arrowscrollbox-periphery {
+  margin-inline-end: 0 !important;
+  padding-inline-end: 0 !important;
+}
+
 /* =========================================================================
-   2. Full-Height Top-to-Bottom Safari Sidebar + Native Drag-Resizable Splitter
-      praxis-autoconfig.cfg places #navigator-toolbox + #tabbrowser-tabbox inside
-      #praxis-right-pane inside #browser, so #sidebar-box and native XUL
-      #sidebar-splitter span 100% height, drag-resize natively, and collapse to 0px.
+   2. Full-Height Safari Sidebar + Native Drag-Resizable Splitter
+      Zero heavy drop-shadow, single subtle 1px hairline border only.
    ========================================================================= */
 #browser {
   flex: 1 1 0 !important;
@@ -160,6 +193,14 @@
   min-width: 190px !important;
   max-width: 480px !important;
   background-color: var(--praxis-sidebar-bg) !important;
+  box-shadow: none !important;
+  border: none !important;
+  outline: none !important;
+}
+
+#sidebar {
+  box-shadow: none !important;
+  border: none !important;
 }
 
 #sidebar-box[hidden],
@@ -175,6 +216,7 @@
   border: none !important;
   border-inline-start: 1px solid var(--praxis-border) !important;
   background: transparent !important;
+  box-shadow: none !important;
   cursor: col-resize !important;
   z-index: 80 !important;
 }
@@ -184,11 +226,12 @@
 }
 
 /* =========================================================================
-   3. Symmetric macOS Traffic Lights (equal top & left distance like Safari)
+   3. Exact Safari Traffic Lights + Fixed-Position Sidebar Toggle Button
+      Sidebar toggle stays at the EXACT same (x, y) whether open or closed!
    ========================================================================= */
 @media (-moz-platform: macos) {
   #nav-bar {
-    padding-left: 74px !important;
+    padding-left: 116px !important;
   }
   :root:has(#sidebar-box[checked="true"]:not([hidden])) #nav-bar {
     padding-left: 10px !important;
@@ -196,7 +239,7 @@
   .titlebar-buttonbox-container {
     position: fixed !important;
     top: 14px !important;
-    left: 12px !important;
+    left: 16px !important;
     z-index: 200 !important;
     visibility: visible !important;
     display: flex !important;
@@ -207,6 +250,13 @@
   .titlebar-buttonbox {
     margin: 0 !important;
     padding: 0 !important;
+  }
+  /* Pin Sidebar Toggle Button right next to traffic lights (never jumps!) */
+  #sidebar-button {
+    position: fixed !important;
+    top: 8px !important;
+    left: 82px !important;
+    z-index: 210 !important;
   }
 }
 

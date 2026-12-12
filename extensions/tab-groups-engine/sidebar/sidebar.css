@@ -44,13 +44,42 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Leave clean breathing room on the left for macOS traffic lights + fixed sidebar toggle */
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   height: 40px;
-  padding: 6px 10px 4px 76px;
+  padding: 6px 10px 4px 116px;
   flex-shrink: 0;
+}
+
+.view-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px 6px;
+}
+
+.view-search {
+  width: 100%;
+  margin: 2px 0 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--divider);
+  background: rgba(128, 128, 128, 0.12);
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.view-search:focus {
+  border-color: var(--accent);
+}
+
+.folder-row {
+  font-weight: 500;
 }
 
 .back-btn {

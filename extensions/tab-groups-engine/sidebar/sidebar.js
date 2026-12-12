@@ -1,4 +1,5 @@
 // Praxis Tab Groups Engine — Safari-Style Minimalist Sidebar (sidebar.js)
+// Unified terminology ("Unload Tab" / "Unload Group") + full Bookmarks & History management.
 
 const ungroupedSection = document.getElementById("ungrouped-section");
 const groupsSection = document.getElementById("groups-section");
@@ -7,9 +8,13 @@ const popover = document.getElementById("popover-menu");
 let ungroupedExpanded = true;
 let lastState = null;
 let currentView = "tabs"; // "tabs" | "bookmarks" | "history"
+let bookmarkQuery = "";
+let historyQuery = "";
+const collapsedFolders = new Set();
 
 const SVG_GROUP_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="8.2" height="8.2" rx="1.8"/><path d="M5.8 10.2v2a1.8 1.8 0 0 0 1.8 1.8h4.6A1.8 1.8 0 0 0 14 12.2V7.6a1.8 1.8 0 0 0-1.8-1.8h-2"/></svg>`;
 const SVG_WORKSPACE_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="2" y1="6" x2="14" y2="6"/></svg>`;
+const SVG_FOLDER_ICON = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3l1.3 1.5h5.3A1.2 1.2 0 0 1 14 5.7v6.1A1.2 1.2 0 0 1 12.8 13H3.2A1.2 1.2 0 0 1 2 11.8Z"/></svg>`;
 const SVG_MORE = `<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>`;
 const SVG_CHEVRON = `<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 2.5 7.8 6 4.2 9.5"/></svg>`;
 const SVG_SHIELD = `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8 3 3.8v3.9c0 3.2 2.1 5.6 5 6.5 2.9-.9 5-3.3 5-6.5V3.8L8 1.8Z"/></svg>`;
@@ -84,11 +89,15 @@ function attachDropTarget(el, targetGroupId) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Unified Menus ("Unload Tab" / "Unload Group" matching Firefox native menu)
+// ---------------------------------------------------------------------------
+
 function buildTabMenuItems(tab, currentGroupId) {
   const items = [];
   if (!tab.discarded) {
     items.push({
-      label: "Hibernate Tab (0 RAM)",
+      label: "Unload Tab (0 RAM)",
       onClick: () => send({ type: "HIBERNATE_TAB", tabId: tab.id })
     });
   }
@@ -135,7 +144,7 @@ function buildUngroupedMenuItems(ungroupedTabs) {
       }
     },
     {
-      label: "Hibernate All Ungrouped Tabs (0 RAM)",
+      label: "Unload All Ungrouped Tabs (0 RAM)",
       onClick: () => send({ type: "HIBERNATE_UNGROUPED" })
     },
     "---",
@@ -156,7 +165,7 @@ function buildGroupMenuItems(g) {
       onClick: () => send({ type: "CREATE_TAB_IN_GROUP", groupId: g.id })
     },
     {
-      label: g.closed ? "Open Tab Group" : "Close & Hibernate Group (0 RAM)",
+      label: g.closed ? "Open Tab Group" : "Close & Unload Group (0 RAM)",
       onClick: () =>
         g.closed
           ? send({ type: "SWITCH_GROUP", groupId: g.id })
@@ -190,6 +199,413 @@ function buildGroupMenuItems(g) {
     }
   ];
 }
+
+// ---------------------------------------------------------------------------
+// Full-Featured Bookmarks View (Search, Add Current Tab, New Folder, Edit, Delete)
+// ---------------------------------------------------------------------------
+
+async function getActiveTabInfo() {
+  const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+  return tabs[0] || null;
+}
+
+function buildBookmarkMenuItems(node) {
+  return [
+    {
+      label: "Open in New Tab",
+      onClick: () => browser.tabs.create({ url: node.url })
+    },
+    {
+      label: "Copy Link",
+      onClick: () => navigator.clipboard.writeText(node.url || "").catch(() => {})
+    },
+    "---",
+    {
+      label: "Edit Title",
+      onClick: async () => {
+        const title = prompt("Bookmark title:", node.title || "");
+        if (title !== null && title.trim()) {
+          await browser.bookmarks.update(node.id, { title: title.trim() });
+          render();
+        }
+      }
+    },
+    {
+      label: "Edit URL",
+      onClick: async () => {
+        const url = prompt("Bookmark URL:", node.url || "");
+        if (url !== null && url.trim()) {
+          await browser.bookmarks.update(node.id, { url: url.trim() });
+          render();
+        }
+      }
+    },
+    "---",
+    {
+      label: "Delete Bookmark",
+      danger: true,
+      onClick: async () => {
+        await browser.bookmarks.remove(node.id);
+        render();
+      }
+    }
+  ];
+}
+
+function buildFolderMenuItems(folder) {
+  return [
+    {
+      label: "Bookmark Current Tab Here",
+      onClick: async () => {
+        const tab = await getActiveTabInfo();
+        if (tab?.url) {
+          await browser.bookmarks.create({
+            parentId: folder.id,
+            title: tab.title || tab.url,
+            url: tab.url
+          });
+          render();
+        }
+      }
+    },
+    {
+      label: "New Subfolder",
+      onClick: async () => {
+        const name = prompt("New folder name:");
+        if (name && name.trim()) {
+          await browser.bookmarks.create({ parentId: folder.id, title: name.trim() });
+          render();
+        }
+      }
+    },
+    "---",
+    {
+      label: "Rename Folder",
+      onClick: async () => {
+        const name = prompt("Rename folder:", folder.title || "");
+        if (name && name.trim()) {
+          await browser.bookmarks.update(folder.id, { title: name.trim() });
+          render();
+        }
+      }
+    },
+    {
+      label: "Delete Folder",
+      danger: true,
+      onClick: async () => {
+        if (confirm(`Delete folder "${folder.title}" and all bookmarks inside?`)) {
+          await browser.bookmarks.removeTree(folder.id);
+          render();
+        }
+      }
+    }
+  ];
+}
+
+async function renderBookmarksView() {
+  ungroupedSection.innerHTML = "";
+  groupsSection.innerHTML = "";
+
+  const bar = document.createElement("div");
+  bar.className = "view-toolbar";
+
+  const back = document.createElement("button");
+  back.className = "back-btn";
+  back.textContent = "‹ Tab Groups";
+  back.addEventListener("click", () => {
+    currentView = "tabs";
+    render();
+  });
+  bar.appendChild(back);
+
+  const actions = document.createElement("div");
+  actions.style.display = "flex";
+  actions.style.gap = "4px";
+
+  const btnAddCur = document.createElement("button");
+  btnAddCur.className = "icon-btn";
+  btnAddCur.title = "Bookmark Current Tab";
+  btnAddCur.textContent = "+";
+  btnAddCur.addEventListener("click", async () => {
+    const tab = await getActiveTabInfo();
+    if (tab?.url) {
+      await browser.bookmarks.create({
+        parentId: "toolbar_____",
+        title: tab.title || tab.url,
+        url: tab.url
+      }).catch(() => browser.bookmarks.create({ title: tab.title || tab.url, url: tab.url }));
+      render();
+    }
+  });
+  actions.appendChild(btnAddCur);
+
+  const btnNewFolder = document.createElement("button");
+  btnNewFolder.className = "icon-btn";
+  btnNewFolder.title = "New Bookmark Folder";
+  btnNewFolder.innerHTML = SVG_FOLDER_ICON;
+  btnNewFolder.addEventListener("click", async () => {
+    const name = prompt("New bookmark folder name:");
+    if (name && name.trim()) {
+      await browser.bookmarks.create({ parentId: "toolbar_____", title: name.trim() })
+        .catch(() => browser.bookmarks.create({ title: name.trim() }));
+      render();
+    }
+  });
+  actions.appendChild(btnNewFolder);
+  bar.appendChild(actions);
+  ungroupedSection.appendChild(bar);
+
+  const search = document.createElement("input");
+  search.className = "view-search";
+  search.type = "search";
+  search.placeholder = "Search Bookmarks...";
+  search.value = bookmarkQuery;
+  search.addEventListener("input", (e) => {
+    bookmarkQuery = e.target.value;
+    renderBookmarkList();
+  });
+  ungroupedSection.appendChild(search);
+
+  await renderBookmarkList();
+}
+
+async function renderBookmarkList() {
+  groupsSection.innerHTML = "";
+  const q = bookmarkQuery.trim().toLowerCase();
+
+  if (q) {
+    const matches = await browser.bookmarks.search(q);
+    for (const node of matches) {
+      if (!node.url) continue;
+      groupsSection.appendChild(makeBookmarkRow(node, 0));
+    }
+    if (groupsSection.children.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "section-heading";
+      empty.textContent = "No matching bookmarks";
+      groupsSection.appendChild(empty);
+    }
+    return;
+  }
+
+  const tree = await browser.bookmarks.getTree();
+  const renderNodes = (nodes, depth = 0) => {
+    for (const node of nodes) {
+      if (node.url) {
+        groupsSection.appendChild(makeBookmarkRow(node, depth));
+      } else if (node.children) {
+        const isRoot = depth === 0;
+        if (!isRoot && node.title) {
+          const isCollapsed = collapsedFolders.has(node.id);
+          const fRow = document.createElement("div");
+          fRow.className = "row folder-row";
+          fRow.style.paddingLeft = `${8 + Math.min(depth - 1, 3) * 12}px`;
+          fRow.addEventListener("click", () => {
+            if (isCollapsed) collapsedFolders.delete(node.id);
+            else collapsedFolders.add(node.id);
+            renderBookmarkList();
+          });
+          fRow.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openPopoverAt(e.clientX, e.clientY, buildFolderMenuItems(node));
+          });
+
+          const icon = document.createElement("span");
+          icon.className = "row-icon";
+          icon.innerHTML = SVG_FOLDER_ICON;
+          fRow.appendChild(icon);
+
+          const title = document.createElement("span");
+          title.className = "row-title";
+          title.textContent = node.title;
+          fRow.appendChild(title);
+
+          const right = document.createElement("span");
+          right.className = "row-right";
+          const hover = document.createElement("span");
+          hover.className = "hover-controls";
+          const more = document.createElement("button");
+          more.className = "more-btn";
+          more.innerHTML = SVG_MORE;
+          more.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openPopoverForElement(more, buildFolderMenuItems(node));
+          });
+          hover.appendChild(more);
+          const chev = document.createElement("span");
+          chev.className = "chevron" + (!isCollapsed ? " open" : "");
+          chev.innerHTML = SVG_CHEVRON;
+          hover.appendChild(chev);
+          right.appendChild(hover);
+          fRow.appendChild(right);
+          groupsSection.appendChild(fRow);
+
+          if (!isCollapsed) renderNodes(node.children, depth + 1);
+        } else {
+          renderNodes(node.children, depth + 1);
+        }
+      }
+    }
+  };
+  renderNodes(tree, 0);
+}
+
+function makeBookmarkRow(node, depth) {
+  const row = document.createElement("div");
+  row.className = "row tab-row";
+  row.style.paddingLeft = `${10 + Math.min(depth, 3) * 12}px`;
+  row.addEventListener("click", () => browser.tabs.create({ url: node.url }));
+  row.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openPopoverAt(e.clientX, e.clientY, buildBookmarkMenuItems(node));
+  });
+
+  const icon = document.createElement("img");
+  icon.className = "tab-favicon";
+  icon.src = FALLBACK_GLOBE_DATA_URI;
+  row.appendChild(icon);
+
+  const title = document.createElement("span");
+  title.className = "row-title";
+  title.textContent = node.title || node.url;
+  title.title = node.url;
+  row.appendChild(title);
+
+  const right = document.createElement("span");
+  right.className = "row-right";
+  const hover = document.createElement("span");
+  hover.className = "hover-controls";
+  const more = document.createElement("button");
+  more.className = "more-btn";
+  more.innerHTML = SVG_MORE;
+  more.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openPopoverForElement(more, buildBookmarkMenuItems(node));
+  });
+  hover.appendChild(more);
+  right.appendChild(hover);
+  row.appendChild(right);
+  return row;
+}
+
+// ---------------------------------------------------------------------------
+// Full-Featured History View (Search, Open, Copy, Delete Item)
+// ---------------------------------------------------------------------------
+
+async function renderHistoryView() {
+  ungroupedSection.innerHTML = "";
+  groupsSection.innerHTML = "";
+
+  const bar = document.createElement("div");
+  bar.className = "view-toolbar";
+  const back = document.createElement("button");
+  back.className = "back-btn";
+  back.textContent = "‹ Tab Groups";
+  back.addEventListener("click", () => {
+    currentView = "tabs";
+    render();
+  });
+  bar.appendChild(back);
+  ungroupedSection.appendChild(bar);
+
+  const search = document.createElement("input");
+  search.className = "view-search";
+  search.type = "search";
+  search.placeholder = "Search History...";
+  search.value = historyQuery;
+  search.addEventListener("input", (e) => {
+    historyQuery = e.target.value;
+    renderHistoryList();
+  });
+  ungroupedSection.appendChild(search);
+
+  await renderHistoryList();
+}
+
+async function renderHistoryList() {
+  groupsSection.innerHTML = "";
+  if (!browser.history) {
+    const msg = document.createElement("div");
+    msg.className = "section-heading";
+    msg.textContent = "History API unavailable";
+    groupsSection.appendChild(msg);
+    return;
+  }
+
+  const items = await browser.history.search({
+    text: historyQuery.trim(),
+    startTime: 0,
+    maxResults: 100
+  });
+
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "section-heading";
+    empty.textContent = "No history entries yet";
+    groupsSection.appendChild(empty);
+    return;
+  }
+
+  for (const item of items) {
+    if (!item.url) continue;
+    const row = document.createElement("div");
+    row.className = "row tab-row";
+    row.addEventListener("click", () => browser.tabs.create({ url: item.url }));
+
+    const menuItems = [
+      { label: "Open in New Tab", onClick: () => browser.tabs.create({ url: item.url }) },
+      { label: "Copy Link", onClick: () => navigator.clipboard.writeText(item.url).catch(() => {}) },
+      "---",
+      {
+        label: "Delete from History",
+        danger: true,
+        onClick: async () => {
+          await browser.history.deleteUrl({ url: item.url });
+          renderHistoryList();
+        }
+      }
+    ];
+
+    row.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openPopoverAt(e.clientX, e.clientY, menuItems);
+    });
+
+    const icon = document.createElement("img");
+    icon.className = "tab-favicon";
+    icon.src = FALLBACK_GLOBE_DATA_URI;
+    row.appendChild(icon);
+
+    const title = document.createElement("span");
+    title.className = "row-title";
+    title.textContent = item.title || item.url;
+    title.title = item.url;
+    row.appendChild(title);
+
+    const right = document.createElement("span");
+    right.className = "row-right";
+    const hover = document.createElement("span");
+    hover.className = "hover-controls";
+    const more = document.createElement("button");
+    more.className = "more-btn";
+    more.innerHTML = SVG_MORE;
+    more.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openPopoverForElement(more, menuItems);
+    });
+    hover.appendChild(more);
+    right.appendChild(hover);
+    row.appendChild(right);
+    groupsSection.appendChild(row);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Main Tab Groups View
+// ---------------------------------------------------------------------------
 
 function makeTabRow(tab, currentGroupId) {
   const row = document.createElement("div");
@@ -241,7 +657,7 @@ function makeTabRow(tab, currentGroupId) {
   if (tab.discarded) {
     const m = document.createElement("span");
     m.className = "status-icon";
-    m.title = "Hibernated (0 RAM)";
+    m.title = "Unloaded (0 RAM)";
     m.innerHTML = SVG_MOON;
     right.appendChild(m);
   }
@@ -262,94 +678,6 @@ function makeTabRow(tab, currentGroupId) {
   return row;
 }
 
-async function renderBookmarksView() {
-  ungroupedSection.innerHTML = "";
-  groupsSection.innerHTML = "";
-
-  const back = document.createElement("button");
-  back.className = "back-btn";
-  back.textContent = "‹ Tab Groups";
-  back.addEventListener("click", () => {
-    currentView = "tabs";
-    render();
-  });
-  ungroupedSection.appendChild(back);
-
-  const heading = document.createElement("div");
-  heading.className = "section-heading";
-  heading.textContent = "Bookmarks";
-  groupsSection.appendChild(heading);
-
-  const tree = await browser.bookmarks.getTree();
-  const flatten = (nodes, depth = 0) => {
-    for (const node of nodes) {
-      if (node.url) {
-        const row = document.createElement("div");
-        row.className = "row tab-row";
-        row.style.paddingLeft = `${10 + Math.min(depth, 3) * 12}px`;
-        row.addEventListener("click", () => browser.tabs.create({ url: node.url }));
-        const icon = document.createElement("img");
-        icon.className = "tab-favicon";
-        icon.src = FALLBACK_GLOBE_DATA_URI;
-        row.appendChild(icon);
-        const title = document.createElement("span");
-        title.className = "row-title";
-        title.textContent = node.title || node.url;
-        title.title = node.url;
-        row.appendChild(title);
-        groupsSection.appendChild(row);
-      } else if (node.children && node.children.length > 0) {
-        if (node.title && depth > 0) {
-          const folder = document.createElement("div");
-          folder.className = "section-heading";
-          folder.style.paddingLeft = `${10 + Math.min(depth - 1, 2) * 10}px`;
-          folder.textContent = node.title;
-          groupsSection.appendChild(folder);
-        }
-        flatten(node.children, depth + 1);
-      }
-    }
-  };
-  flatten(tree, 0);
-}
-
-async function renderHistoryView() {
-  ungroupedSection.innerHTML = "";
-  groupsSection.innerHTML = "";
-
-  const back = document.createElement("button");
-  back.className = "back-btn";
-  back.textContent = "‹ Tab Groups";
-  back.addEventListener("click", () => {
-    currentView = "tabs";
-    render();
-  });
-  ungroupedSection.appendChild(back);
-
-  const heading = document.createElement("div");
-  heading.className = "section-heading";
-  heading.textContent = "Recent History";
-  groupsSection.appendChild(heading);
-
-  const items = await browser.history.search({ text: "", maxResults: 60 });
-  for (const item of items) {
-    if (!item.url) continue;
-    const row = document.createElement("div");
-    row.className = "row tab-row";
-    row.addEventListener("click", () => browser.tabs.create({ url: item.url }));
-    const icon = document.createElement("img");
-    icon.className = "tab-favicon";
-    icon.src = FALLBACK_GLOBE_DATA_URI;
-    row.appendChild(icon);
-    const title = document.createElement("span");
-    title.className = "row-title";
-    title.textContent = item.title || item.url;
-    title.title = item.url;
-    row.appendChild(title);
-    groupsSection.appendChild(row);
-  }
-}
-
 function syncFooterHighlight() {
   document.getElementById("btn-footer-bookmarks").classList.toggle("active-view", currentView === "bookmarks");
   document.getElementById("btn-footer-history").classList.toggle("active-view", currentView === "history");
@@ -365,11 +693,11 @@ async function render() {
     await renderHistoryView();
     return;
   }
+
   const state = await send({ type: "GET_STATE" });
   if (!state) return;
   lastState = state;
 
-  // 1. TOP SECTION: Ungrouped Tabs (Safari-style header + right-click / ellipsis menu)
   ungroupedSection.innerHTML = "";
   const uHeader = document.createElement("div");
   const isUngroupedActive = state.activeGroupId === null && !state.ungroupedTabs.some((t) => t.active);
@@ -435,7 +763,6 @@ async function render() {
     ungroupedSection.appendChild(uList);
   }
 
-  // 2. BELOW: Named Persistent Tab Groups
   groupsSection.innerHTML = "";
   const heading = document.createElement("div");
   heading.className = "section-heading";
@@ -479,7 +806,7 @@ async function render() {
     if (g.closed) {
       const m = document.createElement("span");
       m.className = "status-icon";
-      m.title = "Closed & Hibernated (0 RAM)";
+      m.title = "Closed & Unloaded (0 RAM)";
       m.innerHTML = SVG_MOON;
       right.appendChild(m);
     }
@@ -544,7 +871,7 @@ document.getElementById("btn-footer-history").addEventListener("click", () => {
 });
 
 browser.runtime.onMessage.addListener((msg) => {
-  if (msg?.type === "STATE_UPDATED") render();
+  if (msg?.type === "STATE_UPDATED" && currentView === "tabs") render();
 });
 
 render();
