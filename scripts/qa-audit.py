@@ -131,6 +131,7 @@ def main() -> None:
                     });
                     const navBg = getComputedStyle(document.getElementById("nav-bar")).backgroundColor;
                     const activeTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab[selected] .tab-background")).backgroundColor;
+                    const activeTabBgImg = getComputedStyle(document.querySelector(".tabbrowser-tab[selected] .tab-background")).backgroundImage;
                     const inactiveTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab:not([selected]) .tab-background")).backgroundColor;
                     const sbBg = getComputedStyle(document.getElementById("sidebar-box")).backgroundColor;
                     const sbShadow = getComputedStyle(document.getElementById("sidebar-box")).boxShadow;
@@ -184,6 +185,7 @@ def main() -> None:
                       menubar,
                       navBg,
                       activeTabBg,
+                      activeTabBgImg,
                       inactiveTabBg,
                       sbBg,
                       sbShadow,
@@ -231,6 +233,7 @@ def main() -> None:
         if not is_mac:
             assert res["menubar"] and res["menubar"]["h"] >= 24, f"Linux menubar missing: {res['menubar']}"
         assert res["activeTabBg"] == res["navBg"], f"Active tab does not merge with toolbar: {res['activeTabBg']} != {res['navBg']}"
+        assert res["activeTabBgImg"] == "none", f"Active tab gradient leaked: {res['activeTabBgImg']}"
         assert res["inactiveTabBg"] != res["activeTabBg"], f"Inactive tab same color as active tab: {res['inactiveTabBg']}"
         print(f"QA_AUDIT_14_OF_14_PASSED ({res['platform']})!")
     finally:

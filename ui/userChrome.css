@@ -20,8 +20,8 @@
   :root,
   #main-window {
     /* Pure Apple Neutral Graphite (R == G == B, eradicates Firefox purple-slate) */
-    --praxis-chrome-bg: #242426;
-    --praxis-tab-inactive-bg: #18181a;
+    --praxis-chrome-bg: #2c2c2e;
+    --praxis-tab-inactive-bg: #151517;
     --praxis-sidebar-bg: #1e1e20;
     --praxis-field-bg: #19191b;
     --praxis-panel-bg: #262628;
@@ -194,10 +194,13 @@
 .tab-background {
   margin: 0 !important;
   border-radius: 0 !important;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25) !important;
   background-color: var(--praxis-tab-inactive-bg) !important;
-  border-top: 1px solid rgba(0, 0, 0, 0.35) !important;
+  background-image: none !important;
+  border-top: 1px solid rgba(0, 0, 0, 0.4) !important;
   border-right: 1px solid var(--praxis-border) !important;
+  border-left: none !important;
+  border-bottom: none !important;
 }
 
 .tabbrowser-tab:not([selected]) .tab-label {
@@ -219,8 +222,10 @@
 /* Foreground active tab pops forward seamlessly into the toolbar tone (Safari-style) */
 .tabbrowser-tab[selected] .tab-background {
   background-color: var(--praxis-chrome-bg) !important;
-  border-top: none !important;
-  border-right: none !important;
+  background-image: none !important;
+  border-radius: 0 0 6px 6px !important;
+  border: none !important;
+  outline: none !important;
   box-shadow: none !important;
 }
 
