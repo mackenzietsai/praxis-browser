@@ -29,9 +29,12 @@ cp "$INSTALL_DIR/config/user.js" "$PROFILE_DIR/user.js"
 cp "$INSTALL_DIR/ui/userChrome.css" "$PROFILE_DIR/chrome/userChrome.css"
 cp "$INSTALL_DIR/ui/userContent.css" "$PROFILE_DIR/chrome/userContent.css"
 
+PRAXIS_BIDI_PORT="$PORT" python3 "$INSTALL_DIR/agent-bridge/bootstrap_extensions.py" "$INSTALL_DIR/extensions" >/dev/null 2>&1 &
+
 exec firefox \
   -profile "$PROFILE_DIR" \
   --remote-debugging-port="$PORT" \
+  --no-remote \
   "$@"
 EOF
 chmod +x "$BIN_DIR/praxis-browser"

@@ -7,15 +7,26 @@ DIST="$ROOT/dist"
 rm -rf "$DIST"
 mkdir -p "$DIST/extensions" "$DIST/ui" "$DIST/config" "$DIST/agent-bridge"
 
-# Package both extensions as standard .xpi archives
+# Package both extensions as .xpi archives AND clean unpacked folders (for BiDi auto-load)
 (cd "$ROOT/extensions/tab-groups-engine" && zip -qr "$DIST/extensions/tab-groups-engine.xpi" manifest.json core.js background.js sidebar options)
 (cd "$ROOT/extensions/notion-guardian" && zip -qr "$DIST/extensions/notion-guardian.xpi" manifest.json content.js)
+
+mkdir -p "$DIST/extensions/tab-groups-engine" "$DIST/extensions/notion-guardian"
+cp -R "$ROOT/extensions/tab-groups-engine/manifest.json" \
+      "$ROOT/extensions/tab-groups-engine/core.js" \
+      "$ROOT/extensions/tab-groups-engine/background.js" \
+      "$ROOT/extensions/tab-groups-engine/sidebar" \
+      "$ROOT/extensions/tab-groups-engine/options" \
+      "$DIST/extensions/tab-groups-engine/"
+cp -R "$ROOT/extensions/notion-guardian/manifest.json" \
+      "$ROOT/extensions/notion-guardian/content.js" \
+      "$DIST/extensions/notion-guardian/"
 
 # Copy clean finished runtime assets only (zero dev/test/profile files)
 cp "$ROOT/ui/userChrome.css" "$ROOT/ui/userContent.css" "$DIST/ui/"
 cp "$ROOT/config/user.js" "$ROOT/config/policies.json" "$DIST/config/"
-cp "$ROOT/agent-bridge/bidi_client.py" "$ROOT/agent-bridge/mcp_server.py" "$DIST/agent-bridge/"
-chmod +x "$DIST/agent-bridge/mcp_server.py"
+cp "$ROOT/agent-bridge/bidi_client.py" "$ROOT/agent-bridge/mcp_server.py" "$ROOT/agent-bridge/bootstrap_extensions.py" "$DIST/agent-bridge/"
+chmod +x "$DIST/agent-bridge/mcp_server.py" "$DIST/agent-bridge/bootstrap_extensions.py"
 
 echo "Built Praxis Browser dist bundle at: $DIST"
 ls -lh "$DIST/extensions/" "$DIST/ui/" "$DIST/config/" "$DIST/agent-bridge/"
