@@ -473,6 +473,34 @@ browser.runtime.onMessage.addListener(async (msg) => {
       return { ok: true, group: g };
     }
 
+    case "NEW_GROUP_FROM_UNGROUPED": {
+      const groupedIds = getAllGroupedTabIds();
+      const allTabs = await browser.tabs.query({});
+      const ungrouped = allTabs.filter((t) => !groupedIds.has(t.id));
+      const g = createGroupModel(msg.name || `Group (${ungrouped.length})`, state.groups.length);
+      g.tabIds = ungrouped.map((t) => t.id);
+      g.closed = false;
+      state.groups.push(g);
+      state.activeGroupId = g.id;
+      await persistState(true);
+      return { ok: true, group: g };
+    }
+
+    case "HIBERNATE_UNGROUPED": {
+      const groupedIds = getAllGroupedTabIds();
+      const allTabs = await browser.tabs.query({});
+      const now = Date.now();
+      const toDiscard = [];
+      for (const tab of allTabs) {
+        if (groupedIds.has(tab.id)) continue;
+        const d = shouldDiscardTab(tab, state.policy, now, 0, { forceGroupClose: true });
+        if (d.discard) toDiscard.push(tab.id);
+      }
+      if (toDiscard.length > 0) await browser.tabs.discard(toDiscard);
+      broadcastStateUpdate();
+      return { ok: true, discarded: toDiscard.length };
+    }
+
     case "RENAME_GROUP": {
       const g = state.groups.find((x) => x.id === msg.groupId);
       if (g && msg.name?.trim()) {

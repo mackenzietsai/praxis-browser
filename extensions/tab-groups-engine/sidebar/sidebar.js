@@ -25,7 +25,7 @@ function closePopover() {
   popover.innerHTML = "";
 }
 
-function openPopover(anchorEl, items) {
+function openPopoverAt(x, y, items) {
   popover.innerHTML = "";
   for (const item of items) {
     if (item === "---") {
@@ -45,17 +45,21 @@ function openPopover(anchorEl, items) {
     popover.appendChild(btn);
   }
   popover.classList.remove("hidden");
-  const rect = anchorEl.getBoundingClientRect();
-  const popW = popover.offsetWidth || 190;
-  const popH = popover.offsetHeight || 140;
-  let left = Math.min(rect.right - popW, window.innerWidth - popW - 8);
+  const popW = popover.offsetWidth || 210;
+  const popH = popover.offsetHeight || 150;
+  let left = Math.min(x, window.innerWidth - popW - 8);
   left = Math.max(8, left);
-  let top = rect.bottom + 4;
+  let top = y;
   if (top + popH > window.innerHeight - 8) {
-    top = Math.max(8, rect.top - popH - 4);
+    top = Math.max(8, y - popH);
   }
   popover.style.left = `${left}px`;
   popover.style.top = `${top}px`;
+}
+
+function openPopoverForElement(anchorEl, items) {
+  const rect = anchorEl.getBoundingClientRect();
+  openPopoverAt(rect.right - 210, rect.bottom + 4, items);
 }
 
 document.addEventListener("click", () => closePopover());
@@ -79,6 +83,113 @@ function attachDropTarget(el, targetGroupId) {
   });
 }
 
+function buildTabMenuItems(tab, currentGroupId) {
+  const items = [];
+  if (!tab.discarded) {
+    items.push({
+      label: "Hibernate Tab (0 RAM)",
+      onClick: () => send({ type: "HIBERNATE_TAB", tabId: tab.id })
+    });
+  }
+  items.push({
+    label: tab.whitelisted ? "Remove Domain from Whitelist" : "Never-Unload Whitelist Domain",
+    onClick: () => send({ type: "TOGGLE_WHITELIST_DOMAIN", url: tab.url })
+  });
+  if (lastState?.groups?.length) {
+    items.push("---");
+    for (const g of lastState.groups) {
+      if (g.id !== currentGroupId) {
+        items.push({
+          label: `Move to "${g.name}"`,
+          onClick: () => send({ type: "MOVE_TAB_TO_GROUP", tabId: tab.id, targetGroupId: g.id })
+        });
+      }
+    }
+    if (currentGroupId) {
+      items.push({
+        label: "Move to Ungrouped Tabs",
+        onClick: () => send({ type: "MOVE_TAB_TO_GROUP", tabId: tab.id, targetGroupId: null })
+      });
+    }
+  }
+  items.push("---");
+  items.push({
+    label: currentGroupId ? "Remove from Tab Group" : "Close Tab",
+    danger: true,
+    onClick: () => send({ type: "CLOSE_TAB", tabId: tab.id })
+  });
+  return items;
+}
+
+function buildUngroupedMenuItems(ungroupedTabs) {
+  const n = ungroupedTabs.length;
+  return [
+    {
+      label: `New Tab Group with ${n} ${n === 1 ? "Tab" : "Tabs"}`,
+      onClick: () => {
+        const name = prompt("Name for new Tab Group:");
+        if (name && name.trim()) {
+          send({ type: "NEW_GROUP_FROM_UNGROUPED", name: name.trim() });
+        }
+      }
+    },
+    {
+      label: "Hibernate All Ungrouped Tabs (0 RAM)",
+      onClick: () => send({ type: "HIBERNATE_UNGROUPED" })
+    },
+    "---",
+    {
+      label: "Copy All Links",
+      onClick: () => {
+        const urls = ungroupedTabs.map((t) => t.url).filter(Boolean).join("\n");
+        navigator.clipboard.writeText(urls).catch(() => {});
+      }
+    }
+  ];
+}
+
+function buildGroupMenuItems(g) {
+  return [
+    {
+      label: "New Tab in Group",
+      onClick: () => send({ type: "CREATE_TAB_IN_GROUP", groupId: g.id })
+    },
+    {
+      label: g.closed ? "Open Tab Group" : "Close & Hibernate Group (0 RAM)",
+      onClick: () =>
+        g.closed
+          ? send({ type: "SWITCH_GROUP", groupId: g.id })
+          : send({ type: "CLOSE_GROUP", groupId: g.id })
+    },
+    {
+      label: "Copy Links",
+      onClick: () => {
+        const urls = (g.tabs || []).map((t) => t.url).filter(Boolean).join("\n");
+        navigator.clipboard.writeText(urls).catch(() => {});
+      }
+    },
+    "---",
+    {
+      label: "Rename",
+      onClick: () => {
+        const next = prompt("Rename Tab Group:", g.name);
+        if (next && next.trim()) {
+          send({ type: "RENAME_GROUP", groupId: g.id, name: next.trim() });
+        }
+      }
+    },
+    {
+      label: "Delete",
+      danger: true,
+      onClick: () => {
+        if (confirm(`Delete Tab Group "${g.name}"?`)) {
+          send({ type: "DELETE_GROUP", groupId: g.id, closeTabs: false });
+        }
+      }
+    }
+  ];
+}
+
 function makeTabRow(tab, currentGroupId) {
   const row = document.createElement("div");
   row.className =
@@ -94,6 +205,12 @@ function makeTabRow(tab, currentGroupId) {
 
   row.addEventListener("click", () => {
     send({ type: "ACTIVATE_TAB", tabId: tab.id });
+  });
+
+  row.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openPopoverAt(e.clientX, e.clientY, buildTabMenuItems(tab, currentGroupId));
   });
 
   const icon = document.createElement("img");
@@ -136,41 +253,7 @@ function makeTabRow(tab, currentGroupId) {
   moreBtn.innerHTML = SVG_MORE;
   moreBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    const items = [];
-    if (!tab.discarded) {
-      items.push({
-        label: "Hibernate Tab (0 RAM)",
-        onClick: () => send({ type: "HIBERNATE_TAB", tabId: tab.id })
-      });
-    }
-    items.push({
-      label: tab.whitelisted ? "Remove Domain from Whitelist" : "Never-Unload Whitelist Domain",
-      onClick: () => send({ type: "TOGGLE_WHITELIST_DOMAIN", url: tab.url })
-    });
-    if (lastState?.groups?.length) {
-      items.push("---");
-      for (const g of lastState.groups) {
-        if (g.id !== currentGroupId) {
-          items.push({
-            label: `Move to "${g.name}"`,
-            onClick: () => send({ type: "MOVE_TAB_TO_GROUP", tabId: tab.id, targetGroupId: g.id })
-          });
-        }
-      }
-      if (currentGroupId) {
-        items.push({
-          label: "Move to Ungrouped Tabs",
-          onClick: () => send({ type: "MOVE_TAB_TO_GROUP", tabId: tab.id, targetGroupId: null })
-        });
-      }
-    }
-    items.push("---");
-    items.push({
-      label: currentGroupId ? "Remove from Tab Group" : "Close Tab",
-      danger: true,
-      onClick: () => send({ type: "CLOSE_TAB", tabId: tab.id })
-    });
-    openPopover(moreBtn, items);
+    openPopoverForElement(moreBtn, buildTabMenuItems(tab, currentGroupId));
   });
   hover.appendChild(moreBtn);
   right.appendChild(hover);
@@ -183,20 +266,25 @@ async function render() {
   if (!state) return;
   lastState = state;
 
-  // 1. TOP SECTION: Ungrouped Tabs (Safari-style top workspace header + collapsible children)
+  // 1. TOP SECTION: Ungrouped Tabs (Safari-style header + right-click / ellipsis menu)
   ungroupedSection.innerHTML = "";
   const uHeader = document.createElement("div");
-  const isUngroupedActive = state.activeGroupId === null;
+  const isUngroupedActive = state.activeGroupId === null && !state.ungroupedTabs.some((t) => t.active);
   uHeader.className = "row" + (isUngroupedActive ? " selected" : "");
   attachDropTarget(uHeader, null);
   uHeader.addEventListener("click", () => {
-    if (isUngroupedActive) {
+    if (state.activeGroupId === null) {
       ungroupedExpanded = !ungroupedExpanded;
       render();
     } else {
       ungroupedExpanded = true;
       send({ type: "SWITCH_GROUP", groupId: null });
     }
+  });
+  uHeader.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openPopoverAt(e.clientX, e.clientY, buildUngroupedMenuItems(state.ungroupedTabs));
   });
 
   const uIcon = document.createElement("span");
@@ -210,11 +298,28 @@ async function render() {
   uTitle.innerHTML = `Tabs <span class="row-subtitle">— ${tabCount} ${tabCount === 1 ? "Tab" : "Tabs"}</span>`;
   uHeader.appendChild(uTitle);
 
+  const uRight = document.createElement("span");
+  uRight.className = "row-right";
+
+  const uHover = document.createElement("span");
+  uHover.className = "hover-controls";
+  const uMore = document.createElement("button");
+  uMore.className = "more-btn";
+  uMore.title = "Ungrouped Tabs Options";
+  uMore.innerHTML = SVG_MORE;
+  uMore.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openPopoverForElement(uMore, buildUngroupedMenuItems(state.ungroupedTabs));
+  });
+  uHover.appendChild(uMore);
+
   const uChev = document.createElement("span");
   uChev.className = "chevron" + (ungroupedExpanded ? " open" : "");
   uChev.innerHTML = SVG_CHEVRON;
-  uHeader.appendChild(uChev);
+  uHover.appendChild(uChev);
 
+  uRight.appendChild(uHover);
+  uHeader.appendChild(uRight);
   ungroupedSection.appendChild(uHeader);
 
   if (ungroupedExpanded && state.ungroupedTabs.length > 0) {
@@ -227,7 +332,7 @@ async function render() {
     ungroupedSection.appendChild(uList);
   }
 
-  // 2. BELOW: Named Persistent Tab Groups (Safari-style clean rows + hover ellipsis dropdown)
+  // 2. BELOW: Named Persistent Tab Groups
   groupsSection.innerHTML = "";
   const heading = document.createElement("div");
   heading.className = "section-heading";
@@ -236,9 +341,10 @@ async function render() {
 
   for (const g of state.groups) {
     const isActive = state.activeGroupId === g.id && !g.closed;
+    const hasActiveTab = (g.tabs || []).some((t) => t.active);
 
     const gRow = document.createElement("div");
-    gRow.className = "row" + (isActive ? " selected" : "");
+    gRow.className = "row" + (isActive && !hasActiveTab ? " selected" : "");
     attachDropTarget(gRow, g.id);
 
     gRow.addEventListener("click", () => {
@@ -247,6 +353,11 @@ async function render() {
       } else {
         send({ type: "SWITCH_GROUP", groupId: g.id });
       }
+    });
+    gRow.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openPopoverAt(e.clientX, e.clientY, buildGroupMenuItems(g));
     });
 
     const gIcon = document.createElement("span");
@@ -279,38 +390,7 @@ async function render() {
     moreBtn.innerHTML = SVG_MORE;
     moreBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      openPopover(moreBtn, [
-        {
-          label: "New Tab in Group",
-          onClick: () => send({ type: "CREATE_TAB_IN_GROUP", groupId: g.id })
-        },
-        {
-          label: g.closed ? "Open Tab Group" : "Close & Hibernate (0 RAM)",
-          onClick: () =>
-            g.closed
-              ? send({ type: "SWITCH_GROUP", groupId: g.id })
-              : send({ type: "CLOSE_GROUP", groupId: g.id })
-        },
-        "---",
-        {
-          label: "Rename",
-          onClick: () => {
-            const next = prompt("Rename Tab Group:", g.name);
-            if (next && next.trim()) {
-              send({ type: "RENAME_GROUP", groupId: g.id, name: next.trim() });
-            }
-          }
-        },
-        {
-          label: "Delete",
-          danger: true,
-          onClick: () => {
-            if (confirm(`Delete Tab Group "${g.name}"?`)) {
-              send({ type: "DELETE_GROUP", groupId: g.id, closeTabs: false });
-            }
-          }
-        }
-      ]);
+      openPopoverForElement(moreBtn, buildGroupMenuItems(g));
     });
     hover.appendChild(moreBtn);
 
@@ -348,6 +428,16 @@ document.getElementById("btn-hibernate-idle").addEventListener("click", () => {
 
 document.getElementById("btn-options").addEventListener("click", () => {
   browser.runtime.openOptionsPage();
+});
+
+document.getElementById("btn-footer-bookmarks").addEventListener("click", () => {
+  browser.tabs.create({ url: "chrome://browser/content/places/places.xhtml" }).catch(() => {
+    browser.tabs.create({ url: "about:preferences" });
+  });
+});
+
+document.getElementById("btn-footer-history").addEventListener("click", () => {
+  browser.tabs.create({ url: "about:home" });
 });
 
 browser.runtime.onMessage.addListener((msg) => {

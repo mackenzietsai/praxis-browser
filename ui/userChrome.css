@@ -1,12 +1,7 @@
-/* Praxis Browser — Safari-Clean Neutral Minimal Chrome (ui/userChrome.css) */
+/* Praxis Browser — Pixel-Matched Safari Minimalist Chrome (ui/userChrome.css) */
 
-/* 0. Neutral Safari Graphite Palette (strip Firefox's purple/red dark-theme tint) */
-:root[lwt-default-theme-in-dark-mode],
-:root[dialogroot] {
-  --praxis-chrome-bg: #262628;
-  --praxis-sidebar-bg: #1e1e20;
-  --praxis-field-bg: #1c1c1e;
-  --praxis-border: rgba(255, 255, 255, 0.09);
+:root {
+  --praxis-sidebar-w: 256px;
 }
 
 @media (prefers-color-scheme: light) {
@@ -14,42 +9,38 @@
     --praxis-chrome-bg: #f5f5f7;
     --praxis-sidebar-bg: #ececee;
     --praxis-field-bg: rgba(0, 0, 0, 0.06);
-    --praxis-border: rgba(0, 0, 0, 0.09);
+    --praxis-border: rgba(0, 0, 0, 0.1);
   }
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --praxis-chrome-bg: #262628;
-    --praxis-sidebar-bg: #1e1e20;
+    --praxis-sidebar-bg: #222224;
     --praxis-field-bg: #1b1b1d;
-    --praxis-border: rgba(255, 255, 255, 0.09);
+    --praxis-border: rgba(255, 255, 255, 0.1);
     --toolbar-bgcolor: #262628 !important;
     --lwt-accent-color: #262628 !important;
     --toolbar-field-background-color: #1b1b1d !important;
     --toolbar-field-focus-background-color: #161618 !important;
-    --sidebar-background-color: #1e1e20 !important;
+    --sidebar-background-color: #222224 !important;
   }
 }
 
-/* 1. Hide native horizontal tab strip (0px height preserves BiDi tab creation) */
-#TabsToolbar {
-  height: 0 !important;
-  min-height: 0 !important;
-  max-height: 0 !important;
-  overflow: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-/* 2. Unified Safari-style neutral gray top chrome (ZERO divider between nav-bar & bookmarks) */
+/* =========================================================================
+   1. Safari Toolbar Ordering: Nav Bar (1) -> Bookmarks Bar (2) -> Tab Bar (3)
+      ZERO divider lines between them; single subtle line at bottom only.
+   ========================================================================= */
 #navigator-toolbox {
+  display: flex !important;
+  flex-direction: column !important;
   background-color: var(--praxis-chrome-bg) !important;
   background-image: none !important;
   border-bottom: 1px solid var(--praxis-border) !important;
 }
 
 #nav-bar {
+  order: 1 !important;
   min-height: 40px !important;
   padding-top: 7px !important;
   padding-bottom: 4px !important;
@@ -61,9 +52,10 @@
 }
 
 #PersonalToolbar {
+  order: 2 !important;
   min-height: 28px !important;
   padding-top: 1px !important;
-  padding-bottom: 6px !important;
+  padding-bottom: 5px !important;
   padding-inline: 10px !important;
   background-color: var(--praxis-chrome-bg) !important;
   background-image: none !important;
@@ -71,23 +63,135 @@
   box-shadow: none !important;
 }
 
-/* 3. Pixel-aligned macOS traffic lights vertically centered with nav-bar */
+/* Safari-style Horizontal Tab Bar BELOW Bookmarks Bar:
+   - Auto-collapses to 0px when only 1 visible tab exists (Safari default behavior)
+   - Appears seamlessly with ZERO top border when 2+ visible tabs exist */
+#TabsToolbar {
+  order: 3 !important;
+  background-color: var(--praxis-chrome-bg) !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-height: 28px !important;
+}
+
+#TabsToolbar:not(:has(.tabbrowser-tab:not([hidden]):nth-of-type(2))) {
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Safari-style flat segmented tabs inside #TabsToolbar */
+#TabsToolbar .titlebar-spacer,
+#TabsToolbar .titlebar-buttonbox-container,
+#alltabs-button,
+#firefox-view-button {
+  display: none !important;
+}
+
+#tabbrowser-tabs {
+  --tab-min-height: 27px !important;
+  min-height: 27px !important;
+  border: none !important;
+}
+
+.tabbrowser-tab {
+  flex: 1 1 0 !important;
+  max-width: none !important;
+  padding-inline: 0 !important;
+}
+
+.tab-background {
+  margin-block: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  border-right: 1px solid var(--praxis-border) !important;
+}
+
+.tabbrowser-tab[selected="true"] .tab-background {
+  background: color-mix(in srgb, currentColor 8%, transparent) !important;
+}
+
+.tab-content {
+  justify-content: center !important;
+  padding-inline: 10px !important;
+}
+
+/* =========================================================================
+   2. Full-Height Safari Left Sidebar (top-to-bottom, shifts chrome right!)
+   ========================================================================= */
+#sidebar-header {
+  display: none !important;
+}
+
+#sidebar-splitter {
+  display: none !important;
+}
+
+:root:has(#sidebar-box:not([hidden="true"])) #sidebar-box {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  bottom: 0 !important;
+  width: var(--praxis-sidebar-w) !important;
+  min-width: var(--praxis-sidebar-w) !important;
+  max-width: var(--praxis-sidebar-w) !important;
+  z-index: 60 !important;
+  background-color: var(--praxis-sidebar-bg) !important;
+  border-right: 1px solid var(--praxis-border) !important;
+}
+
+:root:has(#sidebar-box:not([hidden="true"])) #navigator-toolbox,
+:root:has(#sidebar-box:not([hidden="true"])) #tabbrowser-tabbox {
+  margin-left: var(--praxis-sidebar-w) !important;
+}
+
+/* =========================================================================
+   3. Symmetric macOS Traffic Lights (equal top & left distance like Safari)
+   ========================================================================= */
 @media (-moz-platform: macos) {
   #nav-bar {
-    padding-left: 78px !important;
+    padding-left: 74px !important;
+  }
+  :root:has(#sidebar-box:not([hidden="true"])) #nav-bar {
+    padding-left: 10px !important;
   }
   .titlebar-buttonbox-container {
     position: fixed !important;
-    top: 15px !important;
-    left: 14px !important;
-    z-index: 100 !important;
+    top: 14px !important;
+    left: 12px !important;
+    z-index: 200 !important;
     visibility: visible !important;
     display: flex !important;
     align-items: center !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .titlebar-buttonbox {
+    margin: 0 !important;
+    padding: 0 !important;
   }
 }
 
-/* 4. Safari-sleek 28px URL / Search Bar — neutral, roomy, zero BiDi red stripes */
+/* =========================================================================
+   4. Safari-Style Thin < > Chevrons for Back / Forward Buttons
+   ========================================================================= */
+#back-button > .toolbarbutton-icon {
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23a1a1a6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.2 3.2 5.4 8l4.8 4.8'/%3E%3C/svg%3E") !important;
+}
+
+#forward-button > .toolbarbutton-icon {
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23a1a1a6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.8 3.2 10.6 8l-4.8 4.8'/%3E%3C/svg%3E") !important;
+}
+
+/* =========================================================================
+   5. Safari-Sleek 28px URL Bar + COMPLETE Removal of BiDi Red Stripes
+   ========================================================================= */
 #urlbar-container {
   --urlbar-container-height: 30px !important;
   min-height: 30px !important;
@@ -101,64 +205,47 @@
   --urlbar-min-height: 28px !important;
   min-height: 28px !important;
   top: 1px !important;
+  background-image: none !important;
 }
 
-#urlbar-background {
+#urlbar-background,
+.urlbar-background,
+#urlbar-input-container,
+.urlbar-input-box,
+:root[remotecontrol] #urlbar-background,
+:root[remotecontrol] .urlbar-background,
+:root[remotecontrol] #urlbar-input-container,
+:root[remotecontrol] .urlbar-input-box,
+#urlbar[remotecontrol] #urlbar-background,
+#urlbar[remotecontrol] #urlbar-input-container {
+  background-image: none !important;
+}
+
+#urlbar-background,
+.urlbar-background {
   border-radius: 7px !important;
   border: 1px solid var(--praxis-border) !important;
-  background-image: none !important;
   background-color: var(--praxis-field-bg) !important;
   box-shadow: none !important;
 }
 
-#urlbar[focused="true"] #urlbar-background {
+#urlbar[focused="true"] #urlbar-background,
+#urlbar[focused="true"] .urlbar-background {
   border-color: #0a84ff !important;
 }
 
-/* Completely suppress Firefox's loud WebDriver BiDi robot icon & red barber-pole stripes */
 #remote-control-box,
-#urlbar[remote-control] #remote-control-box,
 #urlbar-searchmode-switcher {
   display: none !important;
 }
 
-:root[remotecontrol] #urlbar-background,
-:root[remotecontrol] #urlbar-input-container,
-:root[remotecontrol] #nav-bar,
-:root[remotecontrol] #navigator-toolbox {
-  background-image: none !important;
-}
-
-/* 5. Replace Firefox's oversized default globe favicon in Bookmarks Bar with crisp 13px Apple SF-style globe */
-#PlacesToolbarItems .bookmark-item:not([container]) > .toolbarbutton-icon[src="chrome://global/skin/icons/defaultFavicon.svg"],
-#PlacesToolbarItems .bookmark-item:not([container]):not([image]) > .toolbarbutton-icon {
-  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%2398989d' stroke-width='1.2'%3E%3Ccircle cx='8' cy='8' r='6.2'/%3E%3Cellipse cx='8' cy='8' rx='3' ry='6.2'/%3E%3Cline x1='1.8' y1='8' x2='14.2' y2='8'/%3E%3Cline x1='2.8' y1='5' x2='13.2' y2='5'/%3E%3Cline x1='2.8' y1='11' x2='13.2' y2='11'/%3E%3C/svg%3E") !important;
+/* =========================================================================
+   6. Apple-Style Crisp 13px Globe Icon for Bookmarks Without Favicons
+   ========================================================================= */
+#PlacesToolbarItems .bookmark-item:not([container]):not([image]) > .toolbarbutton-icon,
+#PlacesToolbarItems .bookmark-item:not([container])[image=""] > .toolbarbutton-icon,
+#PlacesToolbarItems .bookmark-item > .toolbarbutton-icon[src="chrome://global/skin/icons/defaultFavicon.svg"] {
+  list-style-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 16 16' fill='none' stroke='%238e8e93' stroke-width='1.15'%3E%3Ccircle cx='8' cy='8' r='6.2'/%3E%3Cellipse cx='8' cy='8' rx='2.9' ry='6.2'/%3E%3Cline x1='1.8' y1='8' x2='14.2' y2='8'/%3E%3Cline x1='2.8' y1='5' x2='13.2' y2='5'/%3E%3Cline x1='2.8' y1='11' x2='13.2' y2='11'/%3E%3C/svg%3E") !important;
   width: 13px !important;
   height: 13px !important;
-  opacity: 0.85 !important;
-}
-
-/* 6. Seamless Safari-style Sidebar (remove redundant Firefox sidebar header bar) */
-#sidebar-header {
-  display: none !important;
-}
-
-#sidebar-splitter {
-  width: 1px !important;
-  min-width: 1px !important;
-  border: none !important;
-  background-color: var(--praxis-border) !important;
-}
-
-#sidebar-box {
-  background-color: var(--praxis-sidebar-bg) !important;
-  min-width: 230px !important;
-  max-width: 340px !important;
-}
-
-/* 7. Subtle secondary chrome buttons */
-#firefox-view-button,
-#alltabs-button,
-#unified-extensions-button[attention="false"] {
-  opacity: 0.72;
 }
