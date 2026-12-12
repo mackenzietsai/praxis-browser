@@ -1,4 +1,58 @@
-/* Praxis Browser — Clean Scrollbars & Internal Pages (ui/userContent.css) */
+/* Praxis Browser — Neutral Graphite Internal Pages (ui/userContent.css)
+   Eradicates Firefox's purple-slate (#2b2a33 / #1c1b22 / #42414d) on
+   about:home, about:newtab, about:preferences, about:addons, about:config. */
+
 :root {
   scrollbar-width: thin;
+}
+
+@-moz-document url-prefix("about:") {
+  @media (prefers-color-scheme: dark) {
+    :root,
+    body {
+      --color-gray-50: #7c7c80 !important;
+      --color-gray-60: #545456 !important;
+      --color-gray-65: #444446 !important;
+      --color-gray-70: #363638 !important;
+      --color-gray-80: #28282a !important;
+      --color-gray-85: #222224 !important;
+      --color-gray-90: #1c1c1e !important;
+      --color-gray-100: #141416 !important;
+      --color-violet-desaturated-20: rgba(255, 255, 255, 0.08) !important;
+      --color-violet-desaturated-30: rgba(255, 255, 255, 0.12) !important;
+      --color-violet-desaturated-40: rgba(255, 255, 255, 0.16) !important;
+      --color-violet-desaturated-50: rgba(255, 255, 255, 0.11) !important;
+      --color-accent-primary: AccentColor !important;
+      --color-accent-primary-hover: AccentColor !important;
+      --color-accent-primary-active: AccentColor !important;
+
+      --newtab-background-color: #1c1c1e !important;
+      --newtab-background-color-secondary: #262628 !important;
+      --newtab-background-card: #262628 !important;
+      --newtab-element-hover-color: #323234 !important;
+      --newtab-primary-action-background: AccentColor !important;
+
+      --in-content-page-background: #1c1c1e !important;
+      --in-content-box-background: #262628 !important;
+      --in-content-box-border-color: rgba(255, 255, 255, 0.1) !important;
+      --in-content-button-background: #2c2c2e !important;
+      --in-content-button-background-hover: #38383a !important;
+      --in-content-button-background-active: #444446 !important;
+      --in-content-primary-button-background: AccentColor !important;
+      --in-content-primary-button-background-hover: AccentColor !important;
+      --in-content-focus-outline-color: AccentColor !important;
+      --in-content-accent-color: AccentColor !important;
+      --in-content-link-color: AccentColor !important;
+      background-color: #1c1c1e !important;
+    }
+
+    /* Rounded pill search bar on New Tab / Home page matching top URL bar */
+    .search-wrapper .search-handoff-button,
+    .search-wrapper input {
+      background-color: #262628 !important;
+      border-radius: 14px !important;
+      border: 1px solid rgba(255, 255, 255, 0.09) !important;
+      box-shadow: none !important;
+    }
+  }
 }

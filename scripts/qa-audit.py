@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Automated 10-point cross-platform UI & Theme QA Audit for Praxis Browser.
+
+Runs against the real installed Firefox binary (macOS or Linux) via Marionette
+chrome context using an isolated temp profile. Proves zero purple tint, search
+engine picker visibility, fixed-spot sidebar toggle, full-height sidebar,
+drag-resize, clean 0px collapse, URL bar alignment, and active extensions.
+"""
+
+import json
+import os
+import platform
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def parse_rgb(css_color: str):
+    m = re.search(r"rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)", css_color or "")
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def recv_packet(s: socket.socket):
+    buf = b""
+    while b":" not in buf:
+        buf += s.recv(1)
+    n = int(buf[:-1].decode())
+    data = b""
+    while len(data) < n:
+        data += s.recv(n - len(data))
+    return json.loads(data.decode())
+
+
+def send_cmd(s: socket.socket, cid: int, name: str, params: dict):
+    payload = json.dumps([0, cid, name, params]).encode()
+    s.sendall(f"{len(payload)}:".encode() + payload)
+    r = recv_packet(s)
+    if r[2]:
+        raise RuntimeError(f"{name} error: {r[2]}")
+    return r[3]
+
+
+def main() -> None:
+    is_mac = platform.system() == "Darwin"
+    if is_mac:
+        ff_bin = "/Applications/Praxis Browser.app/Contents/MacOS/firefox"
+        res_dir = Path("/Applications/Praxis Browser.app/Contents/Resources/praxis")
+    else:
+        ff_bin = shutil.which("firefox") or "/usr/bin/firefox"
+        res_dir = Path.home() / ".local/share/praxis-browser"
+
+    port = 2860 if is_mac else 2861
+    prof = Path(f"/tmp/praxis-browser-qa-{int(time.time())}")
+    (prof / "chrome").mkdir(parents=True)
+    shutil.copy(res_dir / "config/user.js", prof / "user.js")
+    shutil.copy(res_dir / "ui/userChrome.css", prof / "chrome/userChrome.css")
+    shutil.copy(res_dir / "ui/userContent.css", prof / "chrome/userContent.css")
+    with open(prof / "user.js", "a") as f:
+        f.write(f'\nuser_pref("marionette.port", {port});\n')
+        f.write('user_pref("ui.systemUsesDarkTheme", 1);\n')
+
+    env = os.environ.copy()
+    env["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
+    proc = subprocess.Popen(
+        [ff_bin, "-profile", str(prof), "--marionette", "--headless", "--no-remote"],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        s = None
+        for _ in range(45):
+            try:
+                s = socket.create_connection(("127.0.0.1", port), timeout=10)
+                break
+            except Exception:
+                time.sleep(0.3)
+        assert s, "Marionette did not start"
+        recv_packet(s)
+        send_cmd(s, 1, "WebDriver:NewSession", {})
+        send_cmd(s, 2, "Marionette:SetContext", {"value": "chrome"})
+        time.sleep(1.0)
+
+        res = send_cmd(
+            s,
+            3,
+            "WebDriver:ExecuteAsyncScript",
+            {
+                "script": """
+                  const done = arguments[arguments.length - 1];
+                  const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+                  const rect = sel => {
+                    const e = document.querySelector(sel);
+                    if (!e) return null;
+                    const r = e.getBoundingClientRect();
+                    return { x: Math.round(r.x), y: Math.round(r.y), r: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), cy: Math.round(r.y + r.height / 2) };
+                  };
+                  (async () => {
+                    const a1 = await AddonManager.getAddonByID("tab-groups-engine@praxis-browser.local");
+                    const a2 = await AddonManager.getAddonByID("notion-guardian@praxis-browser.local");
+                    const rightPane = Boolean(document.getElementById("praxis-right-pane"));
+
+                    SidebarController.hide();
+                    const btnClosed = rect("#sidebar-button");
+                    const tbClosed = rect("#navigator-toolbox");
+                    const backClosed = rect("#back-button");
+                    const urlClosed = rect("#urlbar");
+                    const picker = rect(".searchmode-switcher, #urlbar-searchmode-switcher");
+                    const menubar = rect("#toolbar-menubar");
+
+                    SidebarController.show("viewBookmarksSidebar");
+                    const btnOpen = rect("#sidebar-button");
+                    const sbOpen = rect("#sidebar-box");
+                    const tbOpen = rect("#navigator-toolbox");
+                    const sp = document.getElementById("sidebar-splitter");
+                    const spRect = rect("#sidebar-splitter");
+                    sp.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, clientX: spRect.x + 2, clientY: 300 }));
+                    window.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, cancelable: true, button: 0, clientX: spRect.x + 102, clientY: 300 }));
+                    window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0, clientX: spRect.x + 102, clientY: 300 }));
+                    const sbDragged = rect("#sidebar-box");
+
+                    const navBg = getComputedStyle(document.getElementById("nav-bar")).backgroundColor;
+                    const sbBg = getComputedStyle(document.getElementById("sidebar-box")).backgroundColor;
+                    const sbShadow = getComputedStyle(document.getElementById("sidebar-box")).boxShadow;
+                    const bc = document.querySelector(".browserContainer");
+                    const bcRadius = bc ? getComputedStyle(bc).borderTopLeftRadius : "0px";
+
+                    done({
+                      platform: AppConstants.platform,
+                      winH: window.innerHeight,
+                      rightPane,
+                      ext1: Boolean(a1?.isActive),
+                      ext2: Boolean(a2?.isActive),
+                      btnClosed,
+                      btnOpen,
+                      tbClosed,
+                      tbOpen,
+                      sbOpen,
+                      sbDragged,
+                      backClosed,
+                      urlClosed,
+                      picker,
+                      menubar,
+                      navBg,
+                      sbBg,
+                      sbShadow,
+                      bcRadius
+                    });
+                  })();
+                """,
+                "args": [],
+            },
+        )["value"]
+
+        print(json.dumps(res, indent=2))
+        assert res["rightPane"], "Missing #praxis-right-pane"
+        assert res["ext1"] and res["ext2"], f"Extensions inactive: {res['ext1']}, {res['ext2']}"
+        assert res["btnClosed"] and res["btnClosed"]["w"] > 0, "Sidebar button missing"
+        assert res["btnClosed"]["x"] == res["btnOpen"]["x"] and res["btnClosed"]["y"] == res["btnOpen"]["y"], "Sidebar button jumped"
+        assert res["sbOpen"]["y"] == 0 and res["sbOpen"]["h"] == res["winH"], "Sidebar not full height"
+        assert res["sbDragged"]["w"] >= res["sbOpen"]["w"] + 80, "Drag resize failed"
+        assert res["tbClosed"]["x"] == 0, "Left gap after sidebar close"
+        assert abs(res["urlClosed"]["cy"] - res["backClosed"]["cy"]) <= 3, "URL bar vertically misaligned"
+        assert res["picker"] and res["picker"]["w"] > 0, f"Search engine picker hidden: {res['picker']}"
+        assert res["sbShadow"] == "none", f"Sidebar shadow present: {res['sbShadow']}"
+        assert res["bcRadius"] == "0px", f"Corner curve present: {res['bcRadius']}"
+        for name in ("navBg", "sbBg"):
+            rgb = parse_rgb(res[name])
+            assert rgb and abs(rgb[2] - rgb[0]) <= 4, f"Purple tint detected in {name}: {res[name]}"
+        if not is_mac:
+            assert res["menubar"] and res["menubar"]["h"] >= 24, f"Linux menubar missing: {res['menubar']}"
+        print(f"QA_AUDIT_10_OF_10_PASSED ({res['platform']})!")
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            proc.kill()
+        shutil.rmtree(prof, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

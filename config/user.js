@@ -38,6 +38,11 @@ user_pref("browser.aboutwelcome.enabled", false);
 // 7. Allow Bitwarden Passkeys & extensions on accounts.firefox.com (keep AMO store protected)
 user_pref("extensions.webextensions.restrictedDomains", "addons.cdn.mozilla.net,addons.mozilla.org,discovery.addons.mozilla.org");
 
+// 8. Consistent Unified Search Engine Picker across macOS and Linux
+user_pref("browser.urlbar.scotchBonnet.enableOverride", true);
+user_pref("browser.urlbar.unifiedSearchButton.always", true);
+user_pref("browser.newtabpage.activity-stream.showWeather", false);
+
 // 6. Clean Sidebar Defaults
 user_pref("sidebar.revamp", false);
 user_pref("sidebar.position_start", true);

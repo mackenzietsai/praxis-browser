@@ -1,33 +1,80 @@
-/* Praxis Browser — Pixel-Matched Safari Neutral Chrome (ui/userChrome.css) */
+/* Praxis Browser — Unified Neutral Graphite Safari Chrome (ui/userChrome.css)
+   Zero Firefox purple/violet tokens across macOS & Linux. */
 
 @media (prefers-color-scheme: light) {
-  :root {
+  :root,
+  #main-window {
     --praxis-chrome-bg: #f5f5f7;
     --praxis-tab-inactive-bg: #e5e5e8;
     --praxis-sidebar-bg: #ececee;
     --praxis-field-bg: rgba(0, 0, 0, 0.06);
+    --praxis-panel-bg: #f5f5f7;
     --praxis-border: rgba(0, 0, 0, 0.1);
+    --color-accent-primary: AccentColor !important;
+    --focus-outline-color: AccentColor !important;
+    --toolbar-field-focus-border-color: AccentColor !important;
   }
 }
 
 @media (prefers-color-scheme: dark) {
   :root,
   #main-window {
-    --praxis-chrome-bg: #262628;
-    --praxis-tab-inactive-bg: #1a1a1c;
-    --praxis-sidebar-bg: #222224;
-    --praxis-field-bg: #1b1b1d;
+    /* Pure Apple Neutral Graphite (R == G == B, eradicates Firefox purple-slate) */
+    --praxis-chrome-bg: #242426;
+    --praxis-tab-inactive-bg: #18181a;
+    --praxis-sidebar-bg: #1e1e20;
+    --praxis-field-bg: #19191b;
+    --praxis-panel-bg: #262628;
     --praxis-border: rgba(255, 255, 255, 0.09);
-    --toolbar-bgcolor: #262628 !important;
-    --lwt-accent-color: #262628 !important;
-    --toolbox-bgcolor: #262628 !important;
-    --toolbox-bgcolor-inactive: #262628 !important;
-    --toolbar-field-background-color: #1b1b1d !important;
-    --toolbar-field-focus-background-color: #161618 !important;
-    --sidebar-background-color: #222224 !important;
-    --focus-outline-color: AccentColor !important;
+
+    /* Override Firefox Design System Foundation Tokens (kills all purple/violet!) */
+    --color-gray-50: #7c7c80 !important;
+    --color-gray-60: #545456 !important;
+    --color-gray-65: #444446 !important;
+    --color-gray-70: #363638 !important;
+    --color-gray-80: #28282a !important;
+    --color-gray-85: #222224 !important;
+    --color-gray-90: #1c1c1e !important;
+    --color-gray-100: #141416 !important;
+    --color-violet-desaturated-20: rgba(255, 255, 255, 0.08) !important;
+    --color-violet-desaturated-30: rgba(255, 255, 255, 0.12) !important;
+    --color-violet-desaturated-40: rgba(255, 255, 255, 0.16) !important;
+    --color-violet-desaturated-50: rgba(255, 255, 255, 0.11) !important;
+    --color-accent-primary: AccentColor !important;
+    --color-accent-primary-hover: AccentColor !important;
+    --color-accent-primary-active: AccentColor !important;
+
+    /* Override Firefox Toolbar, Panel, Menu & URLBar Dropdown Variables */
+    --toolbar-bgcolor: #242426 !important;
+    --lwt-accent-color: #242426 !important;
+    --toolbox-bgcolor: #242426 !important;
+    --toolbox-bgcolor-inactive: #242426 !important;
+    --toolbar-field-background-color: #19191b !important;
+    --toolbar-field-focus-background-color: #141416 !important;
+    --toolbar-field-border-color: rgba(255, 255, 255, 0.09) !important;
     --toolbar-field-focus-border-color: AccentColor !important;
-    background-color: #262628 !important;
+    --toolbarbutton-hover-background: rgba(255, 255, 255, 0.09) !important;
+    --toolbarbutton-active-background: rgba(255, 255, 255, 0.15) !important;
+    --sidebar-background-color: #1e1e20 !important;
+    --arrowpanel-background: #262628 !important;
+    --arrowpanel-border-color: rgba(255, 255, 255, 0.12) !important;
+    --panel-background: #262628 !important;
+    --urlbar-box-bgcolor: rgba(255, 255, 255, 0.08) !important;
+    --urlbar-box-hover-bgcolor: rgba(255, 255, 255, 0.14) !important;
+    --urlbar-box-active-bgcolor: rgba(255, 255, 255, 0.18) !important;
+    --urlbarView-highlight-background: AccentColor !important;
+    --urlbarView-highlight-color: AccentColorText !important;
+    --urlbarView-hover-background: rgba(255, 255, 255, 0.09) !important;
+    --focus-outline-color: AccentColor !important;
+    background-color: #242426 !important;
+  }
+
+  /* Context menus & popup panels: pure neutral graphite, zero purple */
+  menupopup,
+  panel {
+    --panel-background: #262628 !important;
+    --arrowpanel-background: #262628 !important;
+    --panel-border-color: rgba(255, 255, 255, 0.12) !important;
   }
 }
 
@@ -48,8 +95,8 @@
 }
 
 /* =========================================================================
-   1. Safari Toolbar Ordering: Nav Bar (1) -> Bookmarks Bar (2) -> Tab Bar (3)
-      ZERO divider lines between them; single subtle line at bottom only.
+   1. Safari Toolbar Ordering: (Menu Bar 0 on Linux) -> Nav Bar (1) ->
+      Bookmarks Bar (2) -> Tab Bar (3). Zero internal horizontal dividers.
    ========================================================================= */
 #navigator-toolbox {
   display: flex !important;
@@ -62,13 +109,18 @@
 #nav-bar {
   order: 1 !important;
   min-height: 40px !important;
-  padding-top: 7px !important;
-  padding-bottom: 4px !important;
+  padding-top: 6px !important;
+  padding-bottom: 5px !important;
   padding-inline: 10px !important;
   background-color: var(--praxis-chrome-bg) !important;
   background-image: none !important;
   border: none !important;
   box-shadow: none !important;
+}
+
+#nav-bar-customization-target {
+  flex-wrap: nowrap !important;
+  align-items: center !important;
 }
 
 #PersonalToolbar {
@@ -83,9 +135,7 @@
   box-shadow: none !important;
 }
 
-/* Safari-style Horizontal Tab Bar BELOW Bookmarks Bar:
-   - Recessed darker background for inactive tabs; foreground active tab matches #262628
-   - Auto-collapses cleanly when only 1 visible tab exists */
+/* Safari-style Horizontal Tab Bar BELOW Bookmarks Bar */
 #TabsToolbar {
   order: 3 !important;
   background-color: var(--praxis-tab-inactive-bg) !important;
@@ -107,15 +157,28 @@
 }
 
 #TabsToolbar .titlebar-spacer,
+#TabsToolbar .titlebar-spacer[type="pre-tabs"],
+#TabsToolbar .titlebar-spacer[type="post-tabs"],
 #TabsToolbar .titlebar-buttonbox-container,
+#TabsToolbar toolbarspring,
+#TabsToolbar spacer,
 #alltabs-button,
 #firefox-view-button {
   display: none !important;
+  width: 0 !important;
+  min-width: 0 !important;
+}
+
+#TabsToolbar-customization-target {
+  padding-inline: 0 !important;
+  margin-inline: 0 !important;
+  flex: 1 1 0 !important;
 }
 
 #tabbrowser-tabs {
   --tab-min-height: 28px !important;
   min-height: 28px !important;
+  flex: 1 1 0 !important;
   border: none !important;
   padding: 0 !important;
   margin: 0 !important;
@@ -152,7 +215,7 @@
   opacity: 0.48 !important;
 }
 
-/* Foreground active tab pops forward seamlessly into the toolbar tone (Safari style) */
+/* Foreground active tab pops forward seamlessly into the toolbar tone */
 .tabbrowser-tab[selected="true"] .tab-background {
   background: var(--praxis-chrome-bg) !important;
 }
@@ -165,26 +228,6 @@
 .tab-content {
   justify-content: center !important;
   padding-inline: 10px !important;
-}
-
-/* Flush New Tab (+) button on right edge with ZERO wasted trailing space */
-#TabsToolbar .titlebar-spacer[type="pre-tabs"],
-#TabsToolbar .titlebar-spacer[type="post-tabs"],
-#TabsToolbar toolbarspring,
-#TabsToolbar spacer {
-  display: none !important;
-  width: 0 !important;
-  min-width: 0 !important;
-}
-
-#TabsToolbar-customization-target {
-  padding-inline: 0 !important;
-  margin-inline: 0 !important;
-  flex: 1 1 0 !important;
-}
-
-#tabbrowser-tabs {
-  flex: 1 1 0 !important;
 }
 
 #tabs-newtab-button,
@@ -203,7 +246,6 @@
 
 /* =========================================================================
    2. Full-Height Safari Sidebar + Native Drag-Resizable Splitter
-      Zero heavy drop-shadow, single subtle 1px hairline border only.
    ========================================================================= */
 #browser {
   flex: 1 1 0 !important;
@@ -260,13 +302,12 @@
 }
 
 /* =========================================================================
-   3. Exact Safari Traffic Lights + Fixed-Position Sidebar Toggle Button
-      Scoped strictly to normal browser windows (never breaks popup windows
-      like Bitwarden Passkey or OAuth sign-in dialogs).
+   3. Platform-Specific Window Controls & Fixed-Spot Sidebar Toggle Button
+      Scoped strictly to normal windows (:not([chromehidden~="toolbar"])).
    ========================================================================= */
 @media (-moz-platform: macos) {
   :root:not([chromehidden~="toolbar"]) #nav-bar {
-    padding-left: 116px !important;
+    padding-left: 118px !important;
   }
   :root:not([chromehidden~="toolbar"]):has(#sidebar-box[checked="true"]:not([hidden])) #nav-bar {
     padding-left: 10px !important;
@@ -286,7 +327,6 @@
     margin: 0 !important;
     padding: 0 !important;
   }
-  /* Pin Sidebar Toggle Button right next to traffic lights (never jumps!) */
   :root:not([chromehidden~="toolbar"]) #sidebar-button {
     position: fixed !important;
     top: 8px !important;
@@ -309,28 +349,15 @@
     border: none !important;
   }
   :root:not([chromehidden~="toolbar"]) #toolbar-menubar {
-    padding-left: 162px !important;
+    padding-left: 166px !important;
   }
   :root:not([chromehidden~="toolbar"]):has(#sidebar-box[checked="true"]:not([hidden])) #toolbar-menubar {
     padding-left: 10px !important;
-  }
-  #nav-bar-customization-target {
-    flex-wrap: nowrap !important;
-    align-items: center !important;
   }
   :root:not([chromehidden~="toolbar"]) #nav-bar {
     padding-left: 10px !important;
     padding-top: 5px !important;
     padding-bottom: 5px !important;
-  }
-  :root:not([chromehidden~="toolbar"]) #urlbar-container {
-    display: flex !important;
-    align-items: center !important;
-    padding-block: 0 !important;
-  }
-  :root:not([chromehidden~="toolbar"]) #urlbar {
-    top: auto !important;
-    margin-block: auto !important;
   }
   :root:not([chromehidden~="toolbar"]) .titlebar-buttonbox-container {
     position: fixed !important;
@@ -347,7 +374,6 @@
     margin: 0 !important;
     padding: 0 !important;
   }
-  /* Clear GNOME's 3 circular window buttons cleanly (x=122) with zero overlap */
   :root:not([chromehidden~="toolbar"]) #sidebar-button {
     position: fixed !important;
     top: 2px !important;
@@ -368,35 +394,31 @@
 }
 
 /* =========================================================================
-   5. Rounded Pill URL Bar + macOS System Highlight Color (AccentColor)
-      + Complete Removal of BiDi Red Stripes
+   5. Rounded Pill URL Bar + Unified Search Engine Picker + AccentColor Focus
    ========================================================================= */
 #urlbar-container {
   --urlbar-container-height: 30px !important;
   min-height: 30px !important;
   max-width: 720px !important;
   margin-inline: auto !important;
-  padding-block: 1px !important;
+  display: flex !important;
+  align-items: center !important;
+  padding-block: 0 !important;
 }
 
 #urlbar {
   --urlbar-height: 28px !important;
   --urlbar-min-height: 28px !important;
   min-height: 28px !important;
-  top: 1px !important;
+  top: auto !important;
+  margin-block: auto !important;
   background-image: none !important;
 }
 
 #urlbar-background,
 .urlbar-background,
 #urlbar-input-container,
-.urlbar-input-box,
-:root[remotecontrol] #urlbar-background,
-:root[remotecontrol] .urlbar-background,
-:root[remotecontrol] #urlbar-input-container,
-:root[remotecontrol] .urlbar-input-box,
-#urlbar[remotecontrol] #urlbar-background,
-#urlbar[remotecontrol] #urlbar-input-container {
+.urlbar-input-box {
   background-image: none !important;
 }
 
@@ -417,8 +439,20 @@
   outline-offset: -1px !important;
 }
 
-#remote-control-box,
+/* Sleek neutral pill styling for the Unified Search Engine Picker on both macOS & Linux */
+.searchmode-switcher,
 #urlbar-searchmode-switcher {
+  border-radius: 10px !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  margin-inline-start: 2px !important;
+}
+
+.searchmode-switcher:hover,
+#urlbar-searchmode-switcher:hover {
+  background-color: rgba(255, 255, 255, 0.13) !important;
+}
+
+#remote-control-box {
   display: none !important;
 }
 
