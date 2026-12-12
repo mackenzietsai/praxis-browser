@@ -1,0 +1,19 @@
+{
+  "manifest_version": 2,
+  "name": "Praxis Notion Draft Guardian",
+  "version": "1.0.0",
+  "description": "Continuously backs up unsent Notion AI prompts and editor drafts locally so reloads never wipe your work.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "notion-guardian@praxis-browser.local",
+      "strict_min_version": "120.0"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*.notion.so/*", "https://*.notion.site/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

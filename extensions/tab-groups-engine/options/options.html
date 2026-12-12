@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Praxis Tab Groups — Settings</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; max-width: 680px; margin: 24px auto; padding: 0 16px; line-height: 1.5; }
+    h1 { font-size: 20px; margin-bottom: 16px; }
+    label { display: block; font-weight: 600; margin-top: 14px; }
+    textarea { width: 100%; height: 110px; font-family: ui-monospace, monospace; font-size: 12.5px; padding: 8px; }
+    input[type="number"] { width: 90px; padding: 4px 8px; }
+    .row { margin-top: 10px; }
+    button { margin-top: 18px; padding: 8px 16px; font-weight: 600; border-radius: 6px; border: none; background: #0a84ff; color: #fff; cursor: pointer; }
+    #status { margin-left: 12px; color: #30d158; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Praxis Tab Groups — Hibernation &amp; Whitelist Policy</h1>
+
+  <label for="idleMinutes">Default Idle Hibernate Timeout (minutes)</label>
+  <input id="idleMinutes" type="number" min="1" max="1440" />
+
+  <label for="whitelist">Never-Unload Whitelist (one domain or URL pattern per line)</label>
+  <textarea id="whitelist" placeholder="*.notion.so&#10;*.notion.site&#10;localhost"></textarea>
+
+  <label for="blacklist">Instant-Unload Blacklist (hibernate immediately when leaving tab)</label>
+  <textarea id="blacklist" placeholder="example.com"></textarea>
+
+  <div class="row"><label><input id="protectPinned" type="checkbox" /> Protect Pinned Tabs from auto-hibernate</label></div>
+  <div class="row"><label><input id="protectAudible" type="checkbox" /> Protect Audible / Media Tabs from auto-hibernate</label></div>
+  <div class="row"><label><input id="mirrorToBookmarks" type="checkbox" /> Mirror Tab Groups to "Praxis Tab Groups" synced bookmarks (for iPhone/iPad Firefox)</label></div>
+
+  <button id="save">Save Policy</button><span id="status"></span>
+  <script src="options.js"></script>
+</body>
+</html>

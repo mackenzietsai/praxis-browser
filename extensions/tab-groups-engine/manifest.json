@@ -1,0 +1,46 @@
+{
+  "manifest_version": 2,
+  "name": "Praxis Tab Groups Engine",
+  "version": "1.0.0",
+  "description": "Safari-style persistent Tab Groups with true in-place hibernation (discard + hide), whitelist/blacklist auto-unload, and Firefox Sync mobile mirror.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "tab-groups-engine@praxis-browser.local",
+      "strict_min_version": "120.0"
+    }
+  },
+  "permissions": [
+    "tabs",
+    "tabHide",
+    "storage",
+    "bookmarks",
+    "alarms",
+    "menus"
+  ],
+  "background": {
+    "scripts": ["core.js", "background.js"]
+  },
+  "sidebar_action": {
+    "default_title": "Tab Groups",
+    "default_panel": "sidebar/sidebar.html",
+    "open_at_install": true
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "_execute_sidebar_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Toggle Praxis Tab Groups Sidebar"
+    },
+    "hibernate-current-group": {
+      "suggested_key": {
+        "default": "Alt+Shift+H"
+      },
+      "description": "Hibernate inactive tabs in current view"
+    }
+  }
+}

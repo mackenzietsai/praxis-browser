@@ -1,0 +1,8 @@
+.downloads/
+.runtime/
+profiles/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+*.xpi

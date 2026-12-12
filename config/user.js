@@ -1,0 +1,41 @@
+// Praxis Browser — Hardened Engine Baseline (config/user.js)
+// Applied to dev-profile and finished installations on macOS & Fedora Linux.
+
+// 1. Enable Safari-clean userChrome.css / userContent.css
+user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
+
+// 2. Deterministic Hibernation Control (hand 100% control to Praxis Tab Groups Engine)
+user_pref("browser.tabs.unloadOnLowMemory", false);
+user_pref("browser.sessionstore.restore_on_demand", true);
+user_pref("browser.sessionstore.restore_pinned_tabs_on_demand", true);
+user_pref("browser.startup.page", 3);
+user_pref("browser.tabs.warnOnClose", false);
+user_pref("browser.tabs.closeWindowWithLastTab", false);
+
+// 3. WebDriver BiDi Agent Bridge (clean, zero preference mutation)
+user_pref("remote.active-protocols", 1);
+user_pref("remote.prefs.recommended", false);
+
+// 4. Hardware Acceleration (Metal/VideoToolbox on macOS, WebRender/VA-API on Linux)
+user_pref("gfx.webrender.all", true);
+user_pref("media.hardware-video-decoding.enabled", true);
+
+// 5. Strip Telemetry, Pocket & Sponsored Clutter
+user_pref("datareporting.healthreport.uploadEnabled", false);
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("toolkit.telemetry.enabled", false);
+user_pref("toolkit.telemetry.unified", false);
+user_pref("toolkit.telemetry.archive.enabled", false);
+user_pref("extensions.pocket.enabled", false);
+user_pref("browser.newtabpage.activity-stream.feeds.section.topstories", false);
+user_pref("browser.newtabpage.activity-stream.showSponsored", false);
+user_pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false);
+user_pref("browser.discovery.enabled", false);
+user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", false);
+user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", false);
+
+// 6. Clean Sidebar Defaults
+user_pref("sidebar.revamp", false);
+user_pref("sidebar.position_start", true);
+user_pref("browser.compactmode.show", true);
+user_pref("browser.uidensity", 1);
