@@ -28,5 +28,14 @@ cp "$ROOT/config/user.js" "$ROOT/config/policies.json" "$ROOT/config/autoconfig.
 cp "$ROOT/agent-bridge/bidi_client.py" "$ROOT/agent-bridge/mcp_server.py" "$ROOT/agent-bridge/bootstrap_extensions.py" "$DIST/agent-bridge/"
 chmod +x "$DIST/agent-bridge/mcp_server.py" "$DIST/agent-bridge/bootstrap_extensions.py"
 
+# Build portable Linux finished-product tarball (contains ONLY dist/ + Linux installer)
+STAGE="$ROOT/dist/.linux-stage"
+mkdir -p "$STAGE/praxis-browser-linux"
+cp -R "$DIST/extensions" "$DIST/ui" "$DIST/config" "$DIST/agent-bridge" "$STAGE/praxis-browser-linux/"
+cp "$ROOT/scripts/install-linux.sh" "$ROOT/scripts/uninstall.sh" "$STAGE/praxis-browser-linux/"
+chmod +x "$STAGE/praxis-browser-linux/install-linux.sh" "$STAGE/praxis-browser-linux/uninstall.sh"
+tar -czf "$DIST/praxis-browser-linux.tar.gz" -C "$STAGE" praxis-browser-linux
+rm -rf "$STAGE"
+
 echo "Built Praxis Browser dist bundle at: $DIST"
-ls -lh "$DIST/extensions/" "$DIST/ui/" "$DIST/config/" "$DIST/agent-bridge/"
+ls -lh "$DIST/praxis-browser-linux.tar.gz" "$DIST/extensions/" "$DIST/ui/" "$DIST/config/" "$DIST/agent-bridge/"

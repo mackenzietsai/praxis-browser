@@ -295,6 +295,36 @@
   }
 }
 
+@media (-moz-platform: linux) {
+  :root:not([chromehidden~="toolbar"]) #nav-bar {
+    padding-left: 118px !important;
+  }
+  :root:not([chromehidden~="toolbar"]):has(#sidebar-box[checked="true"]:not([hidden])) #nav-bar {
+    padding-left: 10px !important;
+  }
+  :root:not([chromehidden~="toolbar"]) .titlebar-buttonbox-container {
+    position: fixed !important;
+    top: 10px !important;
+    left: 10px !important;
+    z-index: 200 !important;
+    visibility: visible !important;
+    display: flex !important;
+    align-items: center !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  :root:not([chromehidden~="toolbar"]) .titlebar-buttonbox {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  :root:not([chromehidden~="toolbar"]) #sidebar-button {
+    position: fixed !important;
+    top: 8px !important;
+    left: 86px !important;
+    z-index: 210 !important;
+  }
+}
+
 /* =========================================================================
    4. Safari-Style Thin < > Chevrons for Back / Forward Buttons
    ========================================================================= */
