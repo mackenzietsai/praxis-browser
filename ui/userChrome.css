@@ -296,15 +296,24 @@
 }
 
 @media (-moz-platform: linux) {
+  /* Hide Linux Alt-menubar unless actively invoked so nav-bar stays a clean single row */
+  #toolbar-menubar[autohide="true"][inactive="true"],
+  #toolbar-menubar[autohide="true"]:not([inactive="false"]) {
+    display: none !important;
+  }
+  #nav-bar-customization-target {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+  }
   :root:not([chromehidden~="toolbar"]) #nav-bar {
-    padding-left: 118px !important;
+    padding-left: 128px !important;
   }
   :root:not([chromehidden~="toolbar"]):has(#sidebar-box[checked="true"]:not([hidden])) #nav-bar {
     padding-left: 10px !important;
   }
   :root:not([chromehidden~="toolbar"]) .titlebar-buttonbox-container {
     position: fixed !important;
-    top: 10px !important;
+    top: 8px !important;
     left: 10px !important;
     z-index: 200 !important;
     visibility: visible !important;
@@ -319,8 +328,8 @@
   }
   :root:not([chromehidden~="toolbar"]) #sidebar-button {
     position: fixed !important;
-    top: 8px !important;
-    left: 86px !important;
+    top: 6px !important;
+    left: 96px !important;
     z-index: 210 !important;
   }
 }
