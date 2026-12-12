@@ -35,6 +35,9 @@ user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons", fa
 user_pref("browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features", false);
 user_pref("browser.aboutwelcome.enabled", false);
 
+// 7. Allow Bitwarden Passkeys & extensions on accounts.firefox.com (keep AMO store protected)
+user_pref("extensions.webextensions.restrictedDomains", "addons.cdn.mozilla.net,addons.mozilla.org,discovery.addons.mozilla.org");
+
 // 6. Clean Sidebar Defaults
 user_pref("sidebar.revamp", false);
 user_pref("sidebar.position_start", true);

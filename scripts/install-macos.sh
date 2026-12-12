@@ -31,27 +31,23 @@ cp "$DIST/config/policies.json" "$TARGET_APP/Contents/Resources/distribution/pol
 cp "$DIST/config/autoconfig.js" "$TARGET_APP/Contents/Resources/defaults/pref/autoconfig.js"
 cp "$DIST/config/praxis-autoconfig.cfg" "$TARGET_APP/Contents/Resources/praxis-autoconfig.cfg"
 
-# 3. Wrap launcher so Finder/Spotlight/Dock launch applies UI/config, starts BiDi, and auto-loads extensions
+# 3. Wrap launcher so Finder/Spotlight/Dock launch applies UI/config cleanly
+#    WITHOUT --remote-debugging-port (keeps navigator.webdriver === false so
+#    accounts.firefox.com & banks never block login; extensions load natively via autoconfig).
 cat > "$TARGET_APP/Contents/MacOS/praxis-launcher" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 APP_MACOS="$(cd "$(dirname "$0")" && pwd)"
 PRAXIS_RES="$(cd "$APP_MACOS/../Resources/praxis" && pwd)"
 PROFILE_DIR="$HOME/Library/Application Support/PraxisBrowser/default"
-PORT="${PRAXIS_BIDI_PORT:-9222}"
 
 mkdir -p "$PROFILE_DIR/chrome"
 cp "$PRAXIS_RES/config/user.js" "$PROFILE_DIR/user.js"
 cp "$PRAXIS_RES/ui/userChrome.css" "$PROFILE_DIR/chrome/userChrome.css"
 cp "$PRAXIS_RES/ui/userContent.css" "$PROFILE_DIR/chrome/userContent.css"
 
-# Auto-load bundled Tab Groups & Notion Guardian extensions once BiDi is listening
-PRAXIS_BIDI_PORT="$PORT" /usr/bin/python3 "$PRAXIS_RES/agent-bridge/bootstrap_extensions.py" "$PRAXIS_RES/extensions" >/dev/null 2>&1 &
-
 exec "$APP_MACOS/firefox" \
   -profile "$PROFILE_DIR" \
-  --remote-debugging-port="$PORT" \
-  --no-remote \
   "$@"
 EOF
 chmod +x "$TARGET_APP/Contents/MacOS/praxis-launcher"
