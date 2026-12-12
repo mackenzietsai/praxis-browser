@@ -133,21 +133,33 @@
 }
 
 /* =========================================================================
-   2. Full-Height Safari Left Sidebar (top-to-bottom, shifts chrome right!)
-      Proven from Firefox 162 browser-sidebar.js L2173-2307:
-      OPEN  => #sidebar-box[checked="true"]:not([hidden])
-      CLOSE => checked removed + hidden="" -> snaps cleanly to margin-left: 0
+   2. Full-Height Top-to-Bottom Safari Sidebar + Native Drag-Resizable Splitter
+      praxis-autoconfig.cfg places #navigator-toolbox + #tabbrowser-tabbox inside
+      #praxis-right-pane inside #browser, so #sidebar-box and native XUL
+      #sidebar-splitter span 100% height, drag-resize natively, and collapse to 0px.
    ========================================================================= */
-:root {
-  --praxis-sidebar-w: 256px;
+#browser {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+}
+
+#praxis-right-pane {
+  order: 5 !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
 }
 
 #sidebar-header {
   display: none !important;
 }
 
-#sidebar-splitter {
-  display: none !important;
+#sidebar-box {
+  min-width: 190px !important;
+  max-width: 480px !important;
+  background-color: var(--praxis-sidebar-bg) !important;
 }
 
 #sidebar-box[hidden],
@@ -155,22 +167,20 @@
   display: none !important;
 }
 
-:root:has(#sidebar-box[checked="true"]:not([hidden])) #sidebar-box {
-  position: fixed !important;
-  top: 0 !important;
-  left: 0 !important;
-  bottom: 0 !important;
-  width: var(--praxis-sidebar-w) !important;
-  min-width: var(--praxis-sidebar-w) !important;
-  max-width: var(--praxis-sidebar-w) !important;
-  z-index: 60 !important;
-  background-color: var(--praxis-sidebar-bg) !important;
-  border-right: 1px solid var(--praxis-border) !important;
+#sidebar-splitter {
+  position: relative !important;
+  width: 6px !important;
+  min-width: 6px !important;
+  margin-inline: -3px !important;
+  border: none !important;
+  border-inline-start: 1px solid var(--praxis-border) !important;
+  background: transparent !important;
+  cursor: col-resize !important;
+  z-index: 80 !important;
 }
 
-:root:has(#sidebar-box[checked="true"]:not([hidden])) #navigator-toolbox,
-:root:has(#sidebar-box[checked="true"]:not([hidden])) #tabbrowser-tabbox {
-  margin-left: var(--praxis-sidebar-w) !important;
+#sidebar-splitter[hidden] {
+  display: none !important;
 }
 
 /* =========================================================================

@@ -25,9 +25,11 @@ ditto "$RUNTIME_APP" "$TARGET_APP"
 xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
 
 # 2. Bundle finished dist/ assets directly inside the .app (immune to $HOME overrides)
-mkdir -p "$TARGET_APP/Contents/Resources/praxis" "$TARGET_APP/Contents/Resources/distribution"
+mkdir -p "$TARGET_APP/Contents/Resources/praxis" "$TARGET_APP/Contents/Resources/distribution" "$TARGET_APP/Contents/Resources/defaults/pref"
 cp -R "$DIST"/* "$TARGET_APP/Contents/Resources/praxis/"
 cp "$DIST/config/policies.json" "$TARGET_APP/Contents/Resources/distribution/policies.json"
+cp "$DIST/config/autoconfig.js" "$TARGET_APP/Contents/Resources/defaults/pref/autoconfig.js"
+cp "$DIST/config/praxis-autoconfig.cfg" "$TARGET_APP/Contents/Resources/praxis-autoconfig.cfg"
 
 # 3. Wrap launcher so Finder/Spotlight/Dock launch applies UI/config, starts BiDi, and auto-loads extensions
 cat > "$TARGET_APP/Contents/MacOS/praxis-launcher" <<'EOF'

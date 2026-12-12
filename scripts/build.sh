@@ -24,7 +24,7 @@ cp -R "$ROOT/extensions/notion-guardian/manifest.json" \
 
 # Copy clean finished runtime assets only (zero dev/test/profile files)
 cp "$ROOT/ui/userChrome.css" "$ROOT/ui/userContent.css" "$DIST/ui/"
-cp "$ROOT/config/user.js" "$ROOT/config/policies.json" "$DIST/config/"
+cp "$ROOT/config/user.js" "$ROOT/config/policies.json" "$ROOT/config/autoconfig.js" "$ROOT/config/praxis-autoconfig.cfg" "$DIST/config/"
 cp "$ROOT/agent-bridge/bidi_client.py" "$ROOT/agent-bridge/mcp_server.py" "$ROOT/agent-bridge/bootstrap_extensions.py" "$DIST/agent-bridge/"
 chmod +x "$DIST/agent-bridge/mcp_server.py" "$DIST/agent-bridge/bootstrap_extensions.py"
 
