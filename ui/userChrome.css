@@ -261,16 +261,17 @@
 
 /* =========================================================================
    3. Exact Safari Traffic Lights + Fixed-Position Sidebar Toggle Button
-      Sidebar toggle stays at the EXACT same (x, y) whether open or closed!
+      Scoped strictly to normal browser windows (never breaks popup windows
+      like Bitwarden Passkey or OAuth sign-in dialogs).
    ========================================================================= */
 @media (-moz-platform: macos) {
-  #nav-bar {
+  :root:not([chromehidden~="toolbar"]) #nav-bar {
     padding-left: 116px !important;
   }
-  :root:has(#sidebar-box[checked="true"]:not([hidden])) #nav-bar {
+  :root:not([chromehidden~="toolbar"]):has(#sidebar-box[checked="true"]:not([hidden])) #nav-bar {
     padding-left: 10px !important;
   }
-  .titlebar-buttonbox-container {
+  :root:not([chromehidden~="toolbar"]) .titlebar-buttonbox-container {
     position: fixed !important;
     top: 14px !important;
     left: 16px !important;
@@ -281,12 +282,12 @@
     margin: 0 !important;
     padding: 0 !important;
   }
-  .titlebar-buttonbox {
+  :root:not([chromehidden~="toolbar"]) .titlebar-buttonbox {
     margin: 0 !important;
     padding: 0 !important;
   }
   /* Pin Sidebar Toggle Button right next to traffic lights (never jumps!) */
-  #sidebar-button {
+  :root:not([chromehidden~="toolbar"]) #sidebar-button {
     position: fixed !important;
     top: 8px !important;
     left: 82px !important;
