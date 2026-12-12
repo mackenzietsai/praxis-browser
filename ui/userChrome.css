@@ -305,14 +305,22 @@
    3. Platform-Specific Window Controls & Fixed-Spot Sidebar Toggle Button
       Scoped strictly to normal windows (:not([chromehidden~="toolbar"])).
    ========================================================================= */
+/* Hide fixed chrome overlays & sidebar cleanly during Fullscreen video/presentation */
+:root[inFullscreen] .titlebar-buttonbox-container,
+:root[inFullscreen] #sidebar-button,
+:root[inDOMFullscreen] #sidebar-box,
+:root[inDOMFullscreen] #sidebar-splitter {
+  display: none !important;
+}
+
 @media (-moz-platform: macos) {
-  :root:not([chromehidden~="toolbar"]) #nav-bar {
+  :root:not([chromehidden~="toolbar"]):not([inFullscreen]) #nav-bar {
     padding-left: 118px !important;
   }
-  :root:not([chromehidden~="toolbar"]):has(#sidebar-box[checked="true"]:not([hidden])) #nav-bar {
+  :root:not([chromehidden~="toolbar"]):not([inFullscreen]):has(#sidebar-box[checked="true"]:not([hidden])) #nav-bar {
     padding-left: 10px !important;
   }
-  :root:not([chromehidden~="toolbar"]) .titlebar-buttonbox-container {
+  :root:not([chromehidden~="toolbar"]):not([inFullscreen]) .titlebar-buttonbox-container {
     position: fixed !important;
     top: 14px !important;
     left: 16px !important;
@@ -323,11 +331,11 @@
     margin: 0 !important;
     padding: 0 !important;
   }
-  :root:not([chromehidden~="toolbar"]) .titlebar-buttonbox {
+  :root:not([chromehidden~="toolbar"]):not([inFullscreen]) .titlebar-buttonbox {
     margin: 0 !important;
     padding: 0 !important;
   }
-  :root:not([chromehidden~="toolbar"]) #sidebar-button {
+  :root:not([chromehidden~="toolbar"]):not([inFullscreen]) #sidebar-button {
     position: fixed !important;
     top: 8px !important;
     left: 82px !important;
@@ -348,18 +356,18 @@
     background-color: var(--praxis-chrome-bg) !important;
     border: none !important;
   }
-  :root:not([chromehidden~="toolbar"]) #toolbar-menubar {
+  :root:not([chromehidden~="toolbar"]):not([inFullscreen]) #toolbar-menubar {
     padding-left: 166px !important;
   }
-  :root:not([chromehidden~="toolbar"]):has(#sidebar-box[checked="true"]:not([hidden])) #toolbar-menubar {
+  :root:not([chromehidden~="toolbar"]):not([inFullscreen]):has(#sidebar-box[checked="true"]:not([hidden])) #toolbar-menubar {
     padding-left: 10px !important;
   }
-  :root:not([chromehidden~="toolbar"]) #nav-bar {
+  :root:not([chromehidden~="toolbar"]):not([inFullscreen]) #nav-bar {
     padding-left: 10px !important;
     padding-top: 5px !important;
     padding-bottom: 5px !important;
   }
-  :root:not([chromehidden~="toolbar"]) .titlebar-buttonbox-container {
+  :root:not([chromehidden~="toolbar"]):not([inFullscreen]) .titlebar-buttonbox-container {
     position: fixed !important;
     top: 4px !important;
     left: 10px !important;
@@ -370,11 +378,11 @@
     margin: 0 !important;
     padding: 0 !important;
   }
-  :root:not([chromehidden~="toolbar"]) .titlebar-buttonbox {
+  :root:not([chromehidden~="toolbar"]):not([inFullscreen]) .titlebar-buttonbox {
     margin: 0 !important;
     padding: 0 !important;
   }
-  :root:not([chromehidden~="toolbar"]) #sidebar-button {
+  :root:not([chromehidden~="toolbar"]):not([inFullscreen]) #sidebar-button {
     position: fixed !important;
     top: 2px !important;
     left: 122px !important;

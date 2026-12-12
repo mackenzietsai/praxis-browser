@@ -192,9 +192,7 @@ function buildGroupMenuItems(g) {
       label: "Delete",
       danger: true,
       onClick: () => {
-        if (confirm(`Delete Tab Group "${g.name}"?`)) {
-          send({ type: "DELETE_GROUP", groupId: g.id, closeTabs: false });
-        }
+        send({ type: "DELETE_GROUP", groupId: g.id, closeTabs: false });
       }
     }
   ];

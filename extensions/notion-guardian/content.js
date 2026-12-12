@@ -84,7 +84,10 @@
     });
 
     const label = document.createElement("span");
-    label.textContent = `🛡 Saved draft (${draft.text.length} chars)`;
+    label.style.display = "inline-flex";
+    label.style.alignItems = "center";
+    label.style.gap = "6px";
+    label.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="#30d158" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8 3 3.8v3.9c0 3.2 2.1 5.6 5 6.5 2.9-.9 5-3.3 5-6.5V3.8L8 1.8Z"/></svg><span>Saved draft (${draft.text.length} chars)</span>`;
     pill.appendChild(label);
 
     const btnCopy = document.createElement("button");
@@ -154,9 +157,23 @@
     }
   }, true);
 
-  // Offer restore on page load if a recent unsent draft exists
-  const existing = loadDraft();
-  if (existing) {
-    setTimeout(() => showRestorePill(existing), 1500);
+  // Offer restore on initial load AND on Notion SPA route changes
+  let lastPathname = location.pathname;
+  function checkAndOfferRestore() {
+    const existingPill = document.getElementById("praxis-draft-pill");
+    if (existingPill) existingPill.remove();
+    const existing = loadDraft();
+    if (existing) {
+      setTimeout(() => showRestorePill(existing), 900);
+    }
   }
+
+  checkAndOfferRestore();
+  setInterval(() => {
+    if (location.pathname !== lastPathname) {
+      lastPathname = location.pathname;
+      activeField = null;
+      checkAndOfferRestore();
+    }
+  }, 1000);
 })();

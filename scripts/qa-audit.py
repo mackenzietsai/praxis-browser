@@ -128,6 +128,14 @@ def main() -> None:
                     const sbShadow = getComputedStyle(document.getElementById("sidebar-box")).boxShadow;
                     const bc = document.querySelector(".browserContainer");
                     const bcRadius = bc ? getComputedStyle(bc).borderTopLeftRadius : "0px";
+                    const savedWidthPref = Services.prefs.prefHasUserValue("praxis.sidebar.width")
+                      ? Services.prefs.getIntPref("praxis.sidebar.width")
+                      : null;
+
+                    // Verify Fullscreen cleanly hides fixed sidebar-button & traffic lights
+                    document.documentElement.setAttribute("inFullscreen", "true");
+                    const btnInFullscreen = getComputedStyle(document.getElementById("sidebar-button")).display;
+                    document.documentElement.removeAttribute("inFullscreen");
 
                     done({
                       platform: AppConstants.platform,
@@ -141,6 +149,8 @@ def main() -> None:
                       tbOpen,
                       sbOpen,
                       sbDragged,
+                      savedWidthPref,
+                      btnInFullscreen,
                       backClosed,
                       urlClosed,
                       picker,
@@ -163,6 +173,8 @@ def main() -> None:
         assert res["btnClosed"]["x"] == res["btnOpen"]["x"] and res["btnClosed"]["y"] == res["btnOpen"]["y"], "Sidebar button jumped"
         assert res["sbOpen"]["y"] == 0 and res["sbOpen"]["h"] == res["winH"], "Sidebar not full height"
         assert res["sbDragged"]["w"] >= res["sbOpen"]["w"] + 80, "Drag resize failed"
+        assert res["savedWidthPref"] == res["sbDragged"]["w"], f"Sidebar width not persisted: {res['savedWidthPref']}"
+        assert res["btnInFullscreen"] == "none", f"Sidebar button leaked in fullscreen: {res['btnInFullscreen']}"
         assert res["tbClosed"]["x"] == 0, "Left gap after sidebar close"
         assert abs(res["urlClosed"]["cy"] - res["backClosed"]["cy"]) <= 3, "URL bar vertically misaligned"
         assert res["picker"] and res["picker"]["w"] > 0, f"Search engine picker hidden: {res['picker']}"
@@ -173,7 +185,7 @@ def main() -> None:
             assert rgb and abs(rgb[2] - rgb[0]) <= 4, f"Purple tint detected in {name}: {res[name]}"
         if not is_mac:
             assert res["menubar"] and res["menubar"]["h"] >= 24, f"Linux menubar missing: {res['menubar']}"
-        print(f"QA_AUDIT_10_OF_10_PASSED ({res['platform']})!")
+        print(f"QA_AUDIT_12_OF_12_PASSED ({res['platform']})!")
     finally:
         proc.terminate()
         try:

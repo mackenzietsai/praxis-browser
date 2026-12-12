@@ -12,6 +12,7 @@
   "permissions": [
     "tabs",
     "tabHide",
+    "sessions",
     "storage",
     "bookmarks",
     "history",

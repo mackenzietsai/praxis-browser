@@ -1,11 +1,13 @@
 // Praxis Tab Groups Engine — Background Orchestrator (background.js)
 // Enforces true in-place hibernation (browser.tabs.discard + browser.tabs.hide)
-// with ZERO remove/recreate on group close/reopen.
+// with ZERO remove/recreate, session-persistent tab ownership across restarts,
+// live cross-device Firefox Sync merge, and clean active-tab handling.
 
 const STORAGE_LOCAL_KEY = "praxis_groups_local_v1";
 const STORAGE_SYNC_KEY = "praxis_groups_sync_v1";
 const POLICY_SYNC_KEY = "praxis_policy_v1";
 const IDLE_ALARM_NAME = "praxis_idle_hibernate_tick";
+const SESSION_GROUP_KEY = "praxisGroupId";
 
 let state = {
   activeGroupId: null, // null = Ungrouped workspace
@@ -13,9 +15,35 @@ let state = {
   policy: { ...DEFAULT_POLICY }
 };
 
-// tabId -> last active timestamp (ms)
 const tabLastActive = new Map();
 let syncTimer = null;
+let suppressAutoAssign = false;
+
+// ---------------------------------------------------------------------------
+// Session Tab Tagging (survives browser restarts with exact tab identity!)
+// ---------------------------------------------------------------------------
+
+async function tagTabGroup(tabId, groupId) {
+  if (!browser.sessions?.setTabValue) return;
+  try {
+    if (groupId) {
+      await browser.sessions.setTabValue(tabId, SESSION_GROUP_KEY, groupId);
+    } else {
+      await browser.sessions.removeTabValue(tabId, SESSION_GROUP_KEY);
+    }
+  } catch {
+    // Tab may have closed mid-call
+  }
+}
+
+async function readTabGroupTag(tabId) {
+  if (!browser.sessions?.getTabValue) return null;
+  try {
+    return (await browser.sessions.getTabValue(tabId, SESSION_GROUP_KEY)) || null;
+  } catch {
+    return null;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Persistence & Cross-Device Sync (Mozilla Account + iOS Bookmark Mirror)
@@ -38,7 +66,6 @@ async function loadState() {
     state.groups = localGroups;
     state.activeGroupId = localData[STORAGE_LOCAL_KEY].activeGroupId ?? null;
   } else if (Array.isArray(syncGroups) && syncGroups.length > 0) {
-    // Fresh machine bootstrap from Mozilla Account Sync
     state.groups = syncGroups.map((g) => ({
       ...g,
       closed: true,
@@ -47,7 +74,30 @@ async function loadState() {
     state.activeGroupId = null;
   }
 
+  // Rebuild tabIds accurately from Firefox session tags (survives restarts!)
+  await rebuildTabIdsFromSession();
   await reconcileLiveTabs();
+}
+
+async function rebuildTabIdsFromSession() {
+  const allTabs = await browser.tabs.query({});
+  const groupById = new Map(state.groups.map((g) => [g.id, g]));
+  const sessionAssigned = new Map(); // groupId -> [tabId]
+
+  for (const t of allTabs) {
+    const tag = await readTabGroupTag(t.id);
+    if (tag && groupById.has(tag)) {
+      if (!sessionAssigned.has(tag)) sessionAssigned.set(tag, []);
+      sessionAssigned.get(tag).push(t.id);
+    }
+  }
+
+  // Only replace tabIds with session-recovered IDs when session tags exist
+  if (sessionAssigned.size > 0) {
+    for (const g of state.groups) {
+      g.tabIds = sessionAssigned.get(g.id) || [];
+    }
+  }
 }
 
 async function reconcileLiveTabs() {
@@ -61,7 +111,6 @@ async function reconcileLiveTabs() {
     }
   }
 
-  // Prune stale tabIds that no longer exist in this browser session
   for (const group of state.groups) {
     group.tabIds = (group.tabIds || []).filter((id) => liveById.has(id));
     if (group.tabIds.length > 0) {
@@ -116,6 +165,26 @@ async function syncToCloudAndBookmarks() {
   }
 }
 
+// Live cross-device Firefox Sync merge
+browser.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== "sync") return;
+  if (changes[POLICY_SYNC_KEY]?.newValue) {
+    state.policy = { ...DEFAULT_POLICY, ...changes[POLICY_SYNC_KEY].newValue };
+  }
+  const incoming = changes[STORAGE_SYNC_KEY]?.newValue?.groups;
+  if (Array.isArray(incoming)) {
+    const localById = new Map(state.groups.map((g) => [g.id, g]));
+    state.groups = incoming.map((remote) => {
+      const local = localById.get(remote.id);
+      if (local) {
+        return { ...local, name: remote.name, color: remote.color, savedTabs: remote.savedTabs || local.savedTabs };
+      }
+      return { ...remote, closed: true, tabIds: [] };
+    });
+    broadcastStateUpdate();
+  }
+});
+
 async function mirrorGroupsToBookmarks(groups) {
   const rootName = state.policy.bookmarkRootName || "Praxis Tab Groups";
   const found = await browser.bookmarks.search({ title: rootName });
@@ -145,7 +214,6 @@ async function mirrorGroupsToBookmarks(groups) {
     const oldUrls = oldLinks.map((l) => l.url);
     const newUrls = (g.savedTabs || []).map((t) => t.url);
 
-    // Only rewrite bookmark children when URL list changed
     if (JSON.stringify(oldUrls) !== JSON.stringify(newUrls)) {
       for (const link of oldLinks) {
         await browser.bookmarks.remove(link.id);
@@ -162,7 +230,6 @@ async function mirrorGroupsToBookmarks(groups) {
     }
   }
 
-  // Remove stale group folders that were deleted
   for (const child of existingChildren) {
     if (!child.url && !keepFolderIds.has(child.id)) {
       await browser.bookmarks.removeTree(child.id);
@@ -190,8 +257,13 @@ async function ensureWindowHasVisibleTab(windowId, excludeIds = new Set()) {
   const tabs = await browser.tabs.query({ windowId });
   const visible = tabs.filter((t) => !t.hidden && !excludeIds.has(t.id));
   if (visible.length === 0) {
-    const blank = await browser.tabs.create({ windowId, active: true });
-    return blank.id;
+    suppressAutoAssign = true;
+    try {
+      const blank = await browser.tabs.create({ windowId, active: true });
+      return blank.id;
+    } finally {
+      suppressAutoAssign = false;
+    }
   }
   const activeTab = visible.find((t) => t.active);
   if (!activeTab) {
@@ -200,12 +272,6 @@ async function ensureWindowHasVisibleTab(windowId, excludeIds = new Set()) {
   return visible[0].id;
 }
 
-/**
- * Close/Sleep a Tab Group IN-PLACE:
- * 1. Switch focus away from tabs in this group (so they can be hidden & discarded).
- * 2. Hide all tabs in the group (browser.tabs.hide) — ZERO removal.
- * 3. Discard non-whitelisted tabs (browser.tabs.discard) — 0 RAM, history intact.
- */
 async function closeGroupInPlace(groupId, forceDiscardWhitelisted = false) {
   const group = state.groups.find((g) => g.id === groupId);
   if (!group) return;
@@ -216,7 +282,6 @@ async function closeGroupInPlace(groupId, forceDiscardWhitelisted = false) {
 
   if (groupTabs.length > 0) {
     const winId = groupTabs[0].windowId;
-    // Move active focus off this group before hiding/discarding
     if (groupTabs.some((t) => t.active)) {
       await ensureWindowHasVisibleTab(winId, groupTabIdSet);
     }
@@ -254,22 +319,15 @@ async function closeGroupInPlace(groupId, forceDiscardWhitelisted = false) {
   await persistState(true);
 }
 
-/**
- * Reopen / Switch to a Tab Group IN-PLACE:
- * - Hides & hibernates previously active group (if any).
- * - Shows this group's existing tabs via browser.tabs.show() — ZERO recreation,
- *   tabs stay discarded (0 RAM) until the user explicitly clicks one!
- * - Only materializes discarded stubs if synced from another device with 0 local tabs.
- */
 async function switchToGroup(groupId) {
   if (state.activeGroupId && state.activeGroupId !== groupId) {
     await closeGroupInPlace(state.activeGroupId, false);
   }
 
+  const groupedIds = getAllGroupedTabIds();
+  const allTabs = await browser.tabs.query({});
+
   if (groupId === null) {
-    // Show all ungrouped tabs
-    const groupedIds = getAllGroupedTabIds();
-    const allTabs = await browser.tabs.query({});
     const ungroupedHidden = allTabs
       .filter((t) => !groupedIds.has(t.id) && t.hidden)
       .map((t) => t.id);
@@ -286,20 +344,46 @@ async function switchToGroup(groupId) {
 
   // Materialize synced tabs as discarded (0 RAM) ONLY when synced from another machine
   if (group.tabIds.length === 0 && (group.savedTabs || []).length > 0) {
-    for (const saved of group.savedTabs) {
-      if (isInternalUrl(saved.url)) continue;
-      const created = await browser.tabs.create({
-        url: saved.url,
-        title: saved.title || saved.url,
-        active: false,
-        discarded: true
-      });
-      group.tabIds.push(created.id);
+    suppressAutoAssign = true;
+    try {
+      for (const saved of group.savedTabs) {
+        if (isInternalUrl(saved.url)) continue;
+        const created = await browser.tabs.create({
+          url: saved.url,
+          title: saved.title || saved.url,
+          active: false,
+          discarded: true
+        });
+        group.tabIds.push(created.id);
+        await tagTabGroup(created.id, group.id);
+      }
+    } finally {
+      suppressAutoAssign = false;
     }
   }
 
   if (group.tabIds.length > 0) {
     await browser.tabs.show(group.tabIds);
+    // Focus first tab in the group only if no tab in this group is currently active
+    const refreshed = await browser.tabs.query({});
+    const groupTabSet = new Set(group.tabIds);
+    const liveGroupTabs = refreshed.filter((t) => groupTabSet.has(t.id));
+    if (liveGroupTabs.length > 0 && !liveGroupTabs.some((t) => t.active)) {
+      // Hide ungrouped tabs cleanly (Safari workspace isolation)
+      const ungroupedVisible = refreshed
+        .filter((t) => !groupedIds.has(t.id) && !groupTabSet.has(t.id) && !t.pinned && !t.hidden);
+      if (ungroupedVisible.some((t) => t.active)) {
+        // Keep a single non-discarded tab or let user click; don't force-load discarded tabs!
+        const nonDiscarded = liveGroupTabs.find((t) => !t.discarded);
+        if (nonDiscarded) {
+          await browser.tabs.update(nonDiscarded.id, { active: true });
+        }
+      }
+      const toHideUngrouped = ungroupedVisible.filter((t) => !t.active).map((t) => t.id);
+      if (toHideUngrouped.length > 0) {
+        await browser.tabs.hide(toHideUngrouped).catch(() => {});
+      }
+    }
   }
 
   group.closed = false;
@@ -344,15 +428,28 @@ async function runIdleHibernateSweep() {
 // Tab & Lifecycle Listeners
 // ---------------------------------------------------------------------------
 
+browser.tabs.onCreated.addListener((tab) => {
+  tabLastActive.set(tab.id, Date.now());
+  if (suppressAutoAssign) return;
+  if (state.activeGroupId) {
+    const activeGroup = state.groups.find((g) => g.id === state.activeGroupId && !g.closed);
+    if (activeGroup && !activeGroup.tabIds.includes(tab.id)) {
+      activeGroup.tabIds.push(tab.id);
+      tagTabGroup(tab.id, activeGroup.id);
+      persistState(true);
+      return;
+    }
+  }
+  broadcastStateUpdate();
+});
+
 browser.tabs.onActivated.addListener(({ tabId }) => {
   tabLastActive.set(tabId, Date.now());
-  // If user clicked a tab belonging to a group, keep activeGroupId synced
   const owner = findGroupByTabId(tabId);
   if (owner && owner.id !== state.activeGroupId) {
     state.activeGroupId = owner.id;
     owner.closed = false;
   }
-  // Instant-unload check for blacklisted tabs we just left
   runBlacklistSweep().catch(() => {});
   broadcastStateUpdate();
 });
@@ -477,11 +574,12 @@ browser.runtime.onMessage.addListener(async (msg) => {
       const groupedIds = getAllGroupedTabIds();
       const allTabs = await browser.tabs.query({});
       const ungrouped = allTabs.filter((t) => !groupedIds.has(t.id));
-      const g = createGroupModel(msg.name || `Group (${ungrouped.length})`, state.groups.length);
+      const g = createGroupModel(msg.name || "Untitled", state.groups.length);
       g.tabIds = ungrouped.map((t) => t.id);
       g.closed = false;
       state.groups.push(g);
       state.activeGroupId = g.id;
+      for (const id of g.tabIds) await tagTabGroup(id, g.id);
       await persistState(true);
       return { ok: true, group: g };
     }
@@ -514,7 +612,7 @@ browser.runtime.onMessage.addListener(async (msg) => {
       const idx = state.groups.findIndex((x) => x.id === msg.groupId);
       if (idx !== -1) {
         const g = state.groups[idx];
-        // Unhide any hidden tabs before removing group wrapper (or close if requested)
+        for (const id of g.tabIds) await tagTabGroup(id, null);
         if (msg.closeTabs && g.tabIds.length > 0) {
           await browser.tabs.remove(g.tabIds);
         } else if (g.tabIds.length > 0) {
@@ -545,16 +643,23 @@ browser.runtime.onMessage.addListener(async (msg) => {
         const target = state.groups.find((x) => x.id === targetGroupId);
         if (target && !target.tabIds.includes(tabId)) {
           target.tabIds.push(tabId);
+          await tagTabGroup(tabId, target.id);
           if (target.closed) {
-            await browser.tabs.hide([tabId]);
             const tab = await browser.tabs.get(tabId);
+            // Must move focus off active tab before hiding/discarding it!
+            if (tab.active) {
+              await ensureWindowHasVisibleTab(tab.windowId, new Set([tabId]));
+            }
+            if (!tab.pinned) await browser.tabs.hide([tabId]);
             const decision = shouldDiscardTab(tab, state.policy, Date.now(), 0, {
-              forceGroupClose: true
+              forceGroupClose: true,
+              allowActive: true
             });
             if (decision.discard) await browser.tabs.discard([tabId]);
           }
         }
       } else {
+        await tagTabGroup(tabId, null);
         await browser.tabs.show([tabId]);
       }
       await persistState(true);
@@ -565,8 +670,14 @@ browser.runtime.onMessage.addListener(async (msg) => {
       const target = state.groups.find((x) => x.id === msg.groupId);
       if (target) {
         if (target.closed) await switchToGroup(target.id);
-        const created = await browser.tabs.create({ active: true });
-        target.tabIds.push(created.id);
+        suppressAutoAssign = true;
+        try {
+          const created = await browser.tabs.create({ active: true });
+          target.tabIds.push(created.id);
+          await tagTabGroup(created.id, target.id);
+        } finally {
+          suppressAutoAssign = false;
+        }
         await persistState(true);
       }
       return { ok: true };
