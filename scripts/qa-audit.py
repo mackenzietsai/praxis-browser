@@ -237,11 +237,13 @@ def main() -> None:
                         sv?.unsplitTabs?.();
                         await new Promise(r => setTimeout(r, 200));
                       }
+                      const countBeforeClose = gBrowser.tabs.length;
                       const w3BeforeClose = Math.round(gBrowser.tabs[0].getBoundingClientRect().width);
-                      gBrowser.removeTab(t3, { animate: false, byMouse: true });
-                      await new Promise(r => setTimeout(r, 150));
+                      gBrowser.removeTab(t3, { animate: true, byMouse: true });
+                      await new Promise(r => setTimeout(r, 450));
+                      const countAfterClose = gBrowser.tabs.length;
                       const w2AfterClose = Math.round(gBrowser.tabs[0].getBoundingClientRect().width);
-                      done({ svWrapperBg, svWrapperRadius, nonSplitActiveBg, w3BeforeClose, w2AfterClose });
+                      done({ svWrapperBg, svWrapperRadius, nonSplitActiveBg, countBeforeClose, countAfterClose, w3BeforeClose, w2AfterClose });
                     } catch (e) {
                       done({ scriptError: String(e) });
                     }
@@ -285,8 +287,9 @@ def main() -> None:
             assert sv_rgb and abs(sv_rgb[2] - sv_rgb[0]) <= 4, f"Purple tint on split-view wrapper: {res['svWrapperBg']}"
             assert res["svWrapperRadius"] == "0px", f"Pill top radius on split-view wrapper: {res['svWrapperRadius']}"
             assert res["nonSplitActiveBg"] == res["navBg"], f"Non-split tab not highlighted when Split View exists: {res['nonSplitActiveBg']}"
+        assert res["countAfterClose"] == res["countBeforeClose"] - 1, f"Closing tab stuck in gBrowser.tabs: {res['countBeforeClose']} -> {res['countAfterClose']}"
         assert res["w2AfterClose"] >= res["w3BeforeClose"] + 70, f"Tab-close left blank gap: {res['w3BeforeClose']} -> {res['w2AfterClose']}"
-        print(f"QA_AUDIT_17_OF_17_PASSED ({res['platform']})!")
+        print(f"QA_AUDIT_18_OF_18_PASSED ({res['platform']})!")
     finally:
         proc.terminate()
         try:

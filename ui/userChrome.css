@@ -184,17 +184,18 @@
   margin: 0 !important;
 }
 
-.tabbrowser-tab:not([closing]):not([hidden]) {
+.tabbrowser-tab:not([praxis-closing]):not([closing]):not([hidden]) {
   flex: 1 1 0 !important;
-  max-width: none !important;
+  max-width: 1000px !important;
   padding: 0 !important;
   margin: 0 !important;
 }
 
+.tabbrowser-tab[praxis-closing],
 .tabbrowser-tab[closing] {
   flex: 0 0 0 !important;
-  min-width: 0 !important;
-  max-width: 0 !important;
+  min-width: 0.1px !important;
+  max-width: 0.1px !important;
   width: 0 !important;
   overflow: hidden !important;
   padding: 0 !important;
