@@ -55,4 +55,11 @@
       box-shadow: none !important;
     }
   }
+
+  /* Keep New Tab / Home Firefox logo centered above the search bar regardless of sidebar width */
+  .nova-enabled .logo-and-wordmark,
+  .logo-and-wordmark {
+    justify-content: center !important;
+    width: 100% !important;
+  }
 }
