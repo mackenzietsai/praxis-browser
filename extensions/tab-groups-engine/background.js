@@ -477,7 +477,11 @@ async function runBlacklistSweep() {
   }
 }
 
+const recentlyRemovedTabIds = new Set();
+
 browser.tabs.onRemoved.addListener((tabId) => {
+  recentlyRemovedTabIds.add(tabId);
+  setTimeout(() => recentlyRemovedTabIds.delete(tabId), 2000);
   tabLastActive.delete(tabId);
   let changed = false;
   for (const g of state.groups) {
@@ -489,6 +493,7 @@ browser.tabs.onRemoved.addListener((tabId) => {
   }
   if (changed) persistState(true);
   else broadcastStateUpdate();
+  setTimeout(() => broadcastStateUpdate(), 60);
 });
 
 browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
@@ -525,7 +530,8 @@ function broadcastStateUpdate() {
 }
 
 async function buildUiSnapshot() {
-  const allTabs = await browser.tabs.query({});
+  const rawTabs = await browser.tabs.query({});
+  const allTabs = rawTabs.filter((t) => !recentlyRemovedTabIds.has(t.id));
   const tabMap = new Map(allTabs.map((t) => [t.id, t]));
   const groupedIds = getAllGroupedTabIds();
 

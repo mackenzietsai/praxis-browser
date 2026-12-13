@@ -684,7 +684,20 @@ function syncFooterHighlight() {
   document.getElementById("btn-footer-history").classList.toggle("active-view", currentView === "history");
 }
 
+let renderSeq = 0;
+let renderTimer = null;
+
+function scheduleRender(delayMs = 40) {
+  if (currentView !== "tabs") return;
+  if (renderTimer) clearTimeout(renderTimer);
+  renderTimer = setTimeout(() => {
+    renderTimer = null;
+    render();
+  }, delayMs);
+}
+
 async function render() {
+  const mySeq = ++renderSeq;
   syncFooterHighlight();
   if (currentView === "bookmarks") {
     await renderBookmarksView();
@@ -696,7 +709,7 @@ async function render() {
   }
 
   const state = await send({ type: "GET_STATE" });
-  if (!state) return;
+  if (!state || mySeq !== renderSeq) return;
   lastState = state;
 
   ungroupedSection.innerHTML = "";
@@ -911,7 +924,16 @@ document.getElementById("btn-footer-history").addEventListener("click", () => {
 });
 
 browser.runtime.onMessage.addListener((msg) => {
-  if (msg?.type === "STATE_UPDATED" && currentView === "tabs") render();
+  if (msg?.type === "STATE_UPDATED" && currentView === "tabs") scheduleRender(20);
+});
+
+browser.tabs.onRemoved.addListener(() => scheduleRender(40));
+browser.tabs.onCreated.addListener(() => scheduleRender(40));
+browser.tabs.onActivated.addListener(() => scheduleRender(40));
+browser.tabs.onUpdated.addListener((_id, info) => {
+  if (info.title || info.url || info.discarded !== undefined || info.favIconUrl) {
+    scheduleRender(60);
+  }
 });
 
 render();
