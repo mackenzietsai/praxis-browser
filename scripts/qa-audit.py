@@ -371,14 +371,16 @@ def main() -> None:
                       const win2Id = win2.id;
                       await new Promise(r => setTimeout(r, 800));
 
-                      // Create a named Tab Group in win1 and put a real URL tab into it
+                      // Create a named Tab Group in win1 and put 2 real URL tabs into it
                       step = "CREATE_GROUP";
                       const createdGroup = await browser.runtime.sendMessage({ type: "CREATE_GROUP", name: "SafariSyncTest", windowId: win1Id });
                       const gid = createdGroup.group.id;
                       step = "tabs.create(grpTab)";
                       const grpTab = await browser.tabs.create({ windowId: win1Id, url: "https://example.com/", title: "Example Group Tab", active: false, discarded: true });
+                      const grpTab2 = await browser.tabs.create({ windowId: win1Id, url: "https://example.com/2", title: "Example Group Tab 2", active: false, discarded: true });
                       step = "MOVE_TAB_TO_GROUP";
                       await browser.runtime.sendMessage({ type: "MOVE_TAB_TO_GROUP", tabId: grpTab.id, targetGroupId: gid, windowId: win1Id });
+                      await browser.runtime.sendMessage({ type: "MOVE_TAB_TO_GROUP", tabId: grpTab2.id, targetGroupId: gid, windowId: win1Id });
                       step = "SWITCH_GROUP(win1)";
                       await browser.runtime.sendMessage({ type: "SWITCH_GROUP", groupId: gid, windowId: win1Id });
                       await new Promise(r => setTimeout(r, 300));
@@ -390,7 +392,7 @@ def main() -> None:
                       const g1Before = st1Before.groups.find(g => g.id === gid);
                       const g2Before = st2Before.groups.find(g => g.id === gid);
 
-                      // Test 21: Activate SafariSyncTest in win2 -> win2 becomes active, win1 deactivates!
+                      // Test 21: Activate SafariSyncTest in win2 -> ALL 2 tabs move to win2, win1 deactivates (0 group tabs in win1)!
                       step = "SWITCH_GROUP(win2)";
                       await browser.runtime.sendMessage({ type: "SWITCH_GROUP", groupId: gid, windowId: win2Id });
                       await new Promise(r => setTimeout(r, 400));
@@ -399,6 +401,18 @@ def main() -> None:
                       const st2After = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win2Id });
                       const g1After = st1After.groups.find(g => g.id === gid);
                       const g2After = st2After.groups.find(g => g.id === gid);
+                      const win2GroupTabsInWin2 = (g2After?.tabs || []).filter(t => t.windowId === win2Id && !t.hidden).length;
+                      const win1GroupTabsInWin1 = (g2After?.tabs || []).filter(t => t.windowId === win1Id).length;
+
+                      // Test 24: Manually dragging/moving 1 tab from win2's group to win1 (ungrouped)
+                      // MUST detach it from SafariSyncTest (never split a group across 2 windows!)
+                      step = "tabs.move(tearOff)";
+                      await browser.tabs.move(grpTab2.id, { windowId: win1Id, index: -1 });
+                      await new Promise(r => setTimeout(r, 350));
+                      const st1AfterMove = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win1Id });
+                      const gAfterMove = st1AfterMove.groups.find(g => g.id === gid);
+                      const movedTabBecameUngrouped = st1AfterMove.ungroupedTabs.some(t => t.id === grpTab2.id);
+                      const groupStillSingleWindow = (gAfterMove?.tabs || []).every(t => t.windowId === win2Id) && (gAfterMove?.tabs?.length === 1);
 
                       // Test 22: Opening a new tab in win1 (which is viewing ungrouped Tabs) stays UNGROUPED
                       step = "tabs.create(newWin1Tab)";
@@ -421,6 +435,10 @@ def main() -> None:
                         g1AfterGroupId: st1After.activeGroupId,
                         g2AfterActive: g2After?.activeInThisWindow,
                         g2AfterGroupId: st2After.activeGroupId,
+                        win2GroupTabsInWin2,
+                        win1GroupTabsInWin1,
+                        movedTabBecameUngrouped,
+                        groupStillSingleWindow,
                         newTabInUngrouped,
                         newTabHijackedToGroup,
                         groupCountBefore
@@ -530,12 +548,14 @@ def main() -> None:
         assert mw_res["g1BeforeActive"] is True, f"Group not active in win1: {mw_res}"
         assert mw_res["g2BeforeTabCount"] >= 1 and mw_res["g2BeforeOtherWin"] is True, f"Win2 did not see win1's group tabs: {mw_res}"
         assert mw_res["g2AfterActive"] is True and mw_res["g1AfterActive"] is False and mw_res["g1AfterGroupId"] is None, f"Single-active-window safety failed: {mw_res}"
+        assert mw_res["win2GroupTabsInWin2"] == 2 and mw_res["win1GroupTabsInWin1"] == 0, f"Atomic Tab Group split across windows: {mw_res}"
+        assert mw_res["movedTabBecameUngrouped"] is True and mw_res["groupStillSingleWindow"] is True, f"Manual cross-window tab drag split group: {mw_res}"
         assert mw_res["newTabInUngrouped"] is True and mw_res["newTabHijackedToGroup"] is False, f"Ungrouped tab was auto-hijacked into group: {mw_res}"
         assert mw_res["hiddenUngroupedWhenViewingGroup"] >= 1, f"Window-close guard missed hidden ungrouped tab: {mw_res}"
         assert mw_res["hiddenUngroupedWhenViewingUngrouped"] == 0, f"Window-close guard fired while viewing ungrouped tabs: {mw_res}"
         assert mw_res["groupCountAfterWin2Close"] == mw_res["groupCountBefore"], f"Ungrouped tabs were auto-saved into a new group on window close: {mw_res}"
         assert mw_res["preservedClosed"] is True and mw_res["preservedSavedCount"] >= 1 and mw_res["preservedTabCount"] >= 1, f"Named Tab Group lost tabs on window close: {mw_res}"
-        print(f"QA_AUDIT_23_OF_23_PASSED ({res['platform']})!")
+        print(f"QA_AUDIT_24_OF_24_PASSED ({res['platform']})!")
     finally:
         proc.terminate()
         try:

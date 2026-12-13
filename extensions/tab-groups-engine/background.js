@@ -104,17 +104,57 @@ async function loadState() {
   // Rebuild tabIds accurately from Firefox session tags (survives restarts!)
   await rebuildTabIdsFromSession();
   await reconcileLiveTabs();
-  // Reconcile per-window active group from live windows
+
+  // Enforce Safari's Single-Window-Per-Group Invariant on startup:
+  // A Named Tab Group can NEVER have live tabs split across 2+ windows,
+  // and at most ONE window can have any given Tab Group active.
   const liveTabs = await browser.tabs.query({});
+  const liveById = new Map(liveTabs.map((t) => [t.id, t]));
   const validWinIds = new Set(liveTabs.map((t) => String(t.windowId)));
   for (const wid of Object.keys(state.activeGroupByWindow)) {
     if (!validWinIds.has(wid)) delete state.activeGroupByWindow[wid];
   }
-  for (const t of liveTabs) {
-    if (t.active) {
-      const owner = findGroupByTabId(t.id);
-      setActiveGroupId(t.windowId, owner ? owner.id : null);
+
+  let repairedSplit = false;
+  for (const g of state.groups) {
+    const byWin = new Map();
+    for (const id of g.tabIds) {
+      const t = liveById.get(id);
+      if (!t) continue;
+      if (!byWin.has(t.windowId)) byWin.set(t.windowId, []);
+      byWin.get(t.windowId).push(id);
     }
+    if (byWin.size > 1) {
+      // Legacy/corrupt split state detected: keep group in ONE primary window,
+      // and return other windows' tabs to ungrouped Tabs so windows stay independent.
+      const primaryWin = findWindowWithActiveGroup(g.id) ?? [...byWin.keys()][0];
+      const keepIds = byWin.get(primaryWin) || [];
+      for (const [wid, ids] of byWin.entries()) {
+        if (wid === primaryWin) continue;
+        for (const id of ids) {
+          await tagTabGroup(id, null);
+        }
+      }
+      g.tabIds = keepIds;
+      repairedSplit = true;
+    }
+  }
+
+  // Reconcile per-window active group: strictly at most ONE window per groupId
+  state.activeGroupByWindow = {};
+  const claimedGroups = new Set();
+  for (const t of liveTabs) {
+    if (!t.active) continue;
+    const owner = findGroupByTabId(t.id);
+    if (owner && !claimedGroups.has(owner.id)) {
+      claimedGroups.add(owner.id);
+      setActiveGroupId(t.windowId, owner.id);
+    } else {
+      setActiveGroupId(t.windowId, null);
+    }
+  }
+  if (repairedSplit) {
+    await persistState(false);
   }
 }
 
@@ -426,7 +466,12 @@ async function switchToGroup(groupId, targetWindowId = null) {
 
   if (groupTabsInOtherWins.length > 0) {
     const idsToMove = groupTabsInOtherWins.map((t) => t.id);
-    await browser.tabs.move(idsToMove, { windowId: winId, index: -1 });
+    suppressAutoAssign = true;
+    try {
+      await browser.tabs.move(idsToMove, { windowId: winId, index: -1 });
+    } finally {
+      suppressAutoAssign = false;
+    }
   }
 
   // Materialize saved tabs as discarded (0 RAM) when group was closed or synced from another device
@@ -607,6 +652,43 @@ browser.tabs.onRemoved.addListener((tabId, removeInfo) => {
   if (changed) persistState(!isWinClosing, isWinClosing);
   else broadcastStateUpdate();
   setTimeout(() => broadcastStateUpdate(), 60);
+});
+
+browser.windows.onCreated.addListener((win) => {
+  // Every newly opened window starts cleanly in Ungrouped (Tabs) workspace
+  if (Number.isFinite(win?.id)) {
+    setActiveGroupId(win.id, null);
+    broadcastStateUpdate();
+  }
+});
+
+browser.tabs.onAttached.addListener(async (tabId, attachInfo) => {
+  // If switchToGroup is atomically moving a group's tabs between windows, keep group ownership intact.
+  if (suppressAutoAssign) return;
+  // User manually dragged/torn off a tab into another window:
+  // Never split a Tab Group across two windows — update ownership to match the destination window!
+  let changed = false;
+  for (const g of state.groups) {
+    const idx = g.tabIds.indexOf(tabId);
+    if (idx !== -1) {
+      g.tabIds.splice(idx, 1);
+      if (g.tabIds.length === 0) g.savedTabs = [];
+      changed = true;
+    }
+  }
+  const destGroupId = getActiveGroupId(attachInfo?.newWindowId);
+  if (destGroupId) {
+    const destGroup = state.groups.find((g) => g.id === destGroupId && !g.closed);
+    if (destGroup && !destGroup.tabIds.includes(tabId)) {
+      destGroup.tabIds.push(tabId);
+      await tagTabGroup(tabId, destGroup.id);
+      changed = true;
+    }
+  } else {
+    await tagTabGroup(tabId, null);
+    changed = true;
+  }
+  if (changed) await persistState(true);
 });
 
 browser.windows.onRemoved.addListener((windowId) => {
