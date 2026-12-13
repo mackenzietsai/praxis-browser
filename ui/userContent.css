@@ -7,6 +7,55 @@
 }
 
 @-moz-document url-prefix("about:") {
+  :root,
+  body {
+    --color-accent-primary: AccentColor !important;
+    --color-accent-primary-hover: AccentColor !important;
+    --color-accent-primary-active: AccentColor !important;
+    --color-violet-50: AccentColor !important;
+    --color-violet-60: AccentColor !important;
+    --color-violet-70: AccentColor !important;
+    --newtab-primary-action-background: AccentColor !important;
+    --button-background-color-primary: AccentColor !important;
+    --button-background-color-primary-hover: AccentColor !important;
+    --button-background-color-primary-active: AccentColor !important;
+    --in-content-primary-button-background: AccentColor !important;
+    --in-content-primary-button-background-hover: AccentColor !important;
+    --in-content-focus-outline-color: AccentColor !important;
+    --in-content-accent-color: AccentColor !important;
+    --in-content-link-color: AccentColor !important;
+  }
+
+  .personalize-button,
+  .customize-menu .close-button {
+    background-color: var(--praxis-surface-btn, rgba(128, 128, 132, 0.18)) !important;
+    color: inherit !important;
+  }
+
+  .personalize-button:hover {
+    background-color: rgba(128, 128, 132, 0.28) !important;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root,
+    body {
+      --newtab-background-color: #f5f5f7 !important;
+      --newtab-background-color-secondary: #ffffff !important;
+      --newtab-background-card: #ffffff !important;
+      --newtab-element-hover-color: #e8e8ec !important;
+      --in-content-page-background: #f5f5f7 !important;
+      --in-content-box-background: #ffffff !important;
+      --in-content-box-border-color: rgba(0, 0, 0, 0.1) !important;
+      background-color: #f5f5f7 !important;
+    }
+
+    .personalize-button {
+      background-color: #e4e4e8 !important;
+      color: #1d1d1f !important;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08) !important;
+    }
+  }
+
   @media (prefers-color-scheme: dark) {
     :root,
     body {

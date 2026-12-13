@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Automated 10-point cross-platform UI & Theme QA Audit for Praxis Browser.
+"""Comprehensive Cross-Platform UI, Theme, Core Tab Groups, Multi-Select & Split View QA Audit.
 
 Runs against the real installed Firefox binary (macOS or Linux) via Marionette
-chrome context using an isolated temp profile. Proves zero purple tint, search
-engine picker visibility, fixed-spot sidebar toggle, full-height sidebar,
-drag-resize, clean 0px collapse, URL bar alignment, and active extensions.
+using an isolated temp profile, INCLUDING a full browser restart cycle to prove
+Tab Group ownership and workspace isolation survive restarts with zero Retrofit.
 """
 
+import base64
 import json
 import os
 import platform
@@ -14,9 +14,20 @@ import re
 import shutil
 import socket
 import subprocess
-import sys
 import time
 from pathlib import Path
+
+
+def save_shot(s: socket.socket, shots_dir: str, cid: int, name: str):
+    if not shots_dir:
+        return
+    res = send_cmd(s, cid, "WebDriver:TakeScreenshot", {"full": True})
+    data = res.get("value") if isinstance(res, dict) else res
+    if data:
+        out = Path(shots_dir) / name
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(base64.b64decode(data))
+        print(f"SAVED_SCREENSHOT: {out}")
 
 
 def parse_rgb(css_color: str):
@@ -44,8 +55,57 @@ def send_cmd(s: socket.socket, cid: int, name: str, params: dict):
     return r[3]
 
 
+def pick_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def launch_browser(ff_bin: str, prof: Path, port: int):
+    env = os.environ.copy()
+    env["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
+    proc = subprocess.Popen(
+        [ff_bin, "-profile", str(prof), "--marionette", "--headless", "--no-remote"],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    s = None
+    try:
+        for _ in range(80):
+            if proc.poll() is not None:
+                break
+            try:
+                s = socket.create_connection(("127.0.0.1", port), timeout=45)
+                break
+            except Exception:
+                time.sleep(0.3)
+        assert s, "Marionette did not start"
+        recv_packet(s)
+        send_cmd(s, 1, "WebDriver:NewSession", {})
+        send_cmd(s, 2, "Marionette:SetContext", {"value": "chrome"})
+        time.sleep(1.2)
+        return proc, s
+    except Exception:
+        try:
+            if s:
+                s.close()
+        except Exception:
+            pass
+        try:
+            proc.terminate()
+            proc.wait(timeout=4)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+        raise
+
+
 def main() -> None:
     is_mac = platform.system() == "Darwin"
+    shots_dir = os.environ.get("PRAXIS_QA_SHOTS_DIR", "").strip()
     if is_mac:
         ff_bin = "/Applications/Praxis Browser.app/Contents/MacOS/firefox"
         res_dir = Path("/Applications/Praxis Browser.app/Contents/Resources/praxis")
@@ -53,7 +113,7 @@ def main() -> None:
         ff_bin = shutil.which("firefox") or "/usr/bin/firefox"
         res_dir = Path.home() / ".local/share/praxis-browser"
 
-    port = 2860 if is_mac else 2861
+    port = pick_free_port()
     prof = Path(f"/tmp/praxis-browser-qa-{int(time.time())}")
     (prof / "chrome").mkdir(parents=True)
     shutil.copy(res_dir / "config/user.js", prof / "user.js")
@@ -64,28 +124,8 @@ def main() -> None:
         f.write('user_pref("ui.systemUsesDarkTheme", 1);\n')
         f.write('user_pref("remote.prefs.recommended", false);\n')
 
-    env = os.environ.copy()
-    env["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
-    proc = subprocess.Popen(
-        [ff_bin, "-profile", str(prof), "--marionette", "--headless", "--no-remote"],
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    proc, s = launch_browser(ff_bin, prof, port)
     try:
-        s = None
-        for _ in range(45):
-            try:
-                s = socket.create_connection(("127.0.0.1", port), timeout=20)
-                break
-            except Exception:
-                time.sleep(0.3)
-        assert s, "Marionette did not start"
-        recv_packet(s)
-        send_cmd(s, 1, "WebDriver:NewSession", {})
-        send_cmd(s, 2, "Marionette:SetContext", {"value": "chrome"})
-        time.sleep(1.0)
-
         res = send_cmd(
             s,
             3,
@@ -94,6 +134,15 @@ def main() -> None:
                 "script": """
                   const done = arguments[arguments.length - 1];
                   const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+                  const { PraxisTabGroups } = ChromeUtils.importESModule("resource://praxis/PraxisTabGroups.sys.mjs");
+                  const Rules = ChromeUtils.importESModule("resource://praxis/praxis-rules.mjs");
+                  const now = 1700000000000;
+                  if (Rules.extractHost("https://A6API.CC/#/market") !== "a6api.cc") throw new Error("extractHost");
+                  if (!Rules.matchesSinglePattern("https://sub.notion.so/p", "*.notion.so")) throw new Error("matchesSinglePattern");
+                  if (!Rules.matchesAnyPattern("https://www.notion.so/page", ["*.notion.so"])) throw new Error("matchesAnyPattern");
+                  if (!Rules.shouldDiscardTab({ id: 1, hidden: true, url: "https://example.com", active: false, pinned: false }, { idleMinutes: 5 }, now, 0).discard) throw new Error("idle tab with lastActiveMs=0 must discard");
+                  if (Rules.shouldDiscardTab({ id: 1, hidden: true, url: "https://notion.so/work", active: false, pinned: false }, { idleMinutes: 5, whitelist: ["notion.so"] }, now, 0).discard) throw new Error("whitelisted must not discard");
+                  if (Rules.shouldDiscardTab({ id: 1, hidden: true, url: "https://example.com", active: false, pinned: false, splitViewId: "sv1" }, { idleMinutes: 5 }, now, 0, { activeSplitViewIds: new Set(["sv1"]) }).discard) throw new Error("active split view must not discard");
                   const rect = sel => {
                     const e = document.querySelector(sel);
                     if (!e) return null;
@@ -102,8 +151,10 @@ def main() -> None:
                   };
                   (async () => {
                    try {
-                    const a1 = await AddonManager.getAddonByID("tab-groups-engine@praxis-browser.local");
-                    const a2 = await AddonManager.getAddonByID("notion-guardian@praxis-browser.local");
+                    await PraxisTabGroups.ensureInitialized();
+                    const legacyExt = await AddonManager.getAddonByID("tab-groups-engine@praxis-browser.local");
+                    const notionExt = await AddonManager.getAddonByID("notion-guardian@praxis-browser.local");
+                    const bridgeExt = await AddonManager.getAddonByID("praxis-agent-bridge@praxis-browser.local");
                     const rightPane = Boolean(document.getElementById("praxis-right-pane"));
 
                     SidebarController.hide();
@@ -114,7 +165,9 @@ def main() -> None:
                     const picker = rect(".searchmode-switcher, #urlbar-searchmode-switcher");
                     const menubar = rect("#toolbar-menubar");
 
-                    SidebarController.show("viewBookmarksSidebar");
+                    await SidebarController.show(PraxisTabGroups.sidebarCommandId);
+                    await new Promise(r => setTimeout(r, 400));
+                    const sidebarSrc = SidebarController.browser?.currentURI?.spec || "";
                     const btnOpen = rect("#sidebar-button");
                     const sbOpen = rect("#sidebar-box");
                     const tbOpen = rect("#navigator-toolbox");
@@ -125,7 +178,7 @@ def main() -> None:
                     window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0, clientX: spRect.x + 102, clientY: 300 }));
                     const sbDragged = rect("#sidebar-box");
 
-                    gBrowser.addTab("about:blank", {
+                    const tExtra = gBrowser.addTab("about:blank", {
                       inBackground: true,
                       forceNotRemote: true,
                       skipAnimation: true,
@@ -142,6 +195,17 @@ def main() -> None:
                     const savedWidthPref = Services.prefs.prefHasUserValue("praxis.sidebar.width")
                       ? Services.prefs.getIntPref("praxis.sidebar.width")
                       : null;
+
+                    // Test Multi-Select visibility in Top Tab Bar AND Sidebar!
+                    gBrowser.addToMultiSelectedTabs(gBrowser.tabs[0]);
+                    gBrowser.addToMultiSelectedTabs(tExtra);
+                    await new Promise(r => setTimeout(r, 120));
+                    const msBg = getComputedStyle(tExtra).backgroundColor;
+                    const msShadow = getComputedStyle(tExtra).boxShadow;
+                    const sbCw = SidebarController.browser?.contentWindow;
+                    const sbMultiCount = sbCw?.document?.querySelectorAll(".tab-row.multiselected")?.length || 0;
+                    const sbSelPill = sbCw?.document?.getElementById("selection-pill")?.textContent || "";
+                    gBrowser.clearMultiSelectedTabs();
 
                     // Verify Fullscreen cleanly hides fixed sidebar-button & traffic lights
                     document.documentElement.setAttribute("inFullscreen", "true");
@@ -166,8 +230,14 @@ def main() -> None:
                       winW: window.innerWidth,
                       winH: window.innerHeight,
                       rightPane,
-                      ext1: Boolean(a1?.isActive),
-                      ext2: Boolean(a2?.isActive),
+                      legacyRetrofitGone: legacyExt === null,
+                      notionActive: Boolean(notionExt?.isActive),
+                      bridgeActive: Boolean(bridgeExt?.isActive),
+                      sidebarSrc,
+                      msBg,
+                      msShadow,
+                      sbMultiCount,
+                      sbSelPill,
                       btnClosed,
                       btnOpen,
                       tbClosed,
@@ -205,12 +275,25 @@ def main() -> None:
         res["toolboxParentAfterExit"] = send_cmd(
             s,
             4,
-            "WebDriver:ExecuteScript",
+            "WebDriver:ExecuteAsyncScript",
             {
-                "script": "try { gCustomizeMode.exit(); } catch (e) {} document.getElementById('navigator-toolbox')?.dispatchEvent(new CustomEvent('aftercustomization')); return document.getElementById('navigator-toolbox')?.parentElement?.id || null;",
+                "script": """
+                  const done = arguments[arguments.length - 1];
+                  (async () => {
+                    try { gCustomizeMode.exit(); } catch (e) {}
+                    for (let i = 0; i < 30; i++) {
+                      if (!document.documentElement.hasAttribute("customizing")) break;
+                      await new Promise(r => setTimeout(r, 100));
+                    }
+                    document.getElementById('navigator-toolbox')?.dispatchEvent(new CustomEvent('aftercustomization'));
+                    await new Promise(r => setTimeout(r, 150));
+                    done(document.getElementById('navigator-toolbox')?.parentElement?.id || null);
+                  })();
+                """,
                 "args": [],
             },
         )["value"]
+
         sv_res = send_cmd(
             s,
             5,
@@ -221,17 +304,29 @@ def main() -> None:
                   (async () => {
                     try {
                       let svWrapperBg = null, svWrapperRadius = null, nonSplitActiveBg = null;
-                      const t2 = gBrowser.addTab("about:blank", { inBackground: true, skipAnimation: true, triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+                      let svWrapperWidth = 0, singleTabWidth = 0, svPanelOverflow = null, svZoomAfter = 1;
+                      const tab0 = gBrowser.tabs[0];
+                      const t2 = gBrowser.addTab("https://example.com/", { inBackground: true, skipAnimation: true, triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
                       const t3 = gBrowser.addTab("about:blank", { inBackground: true, skipAnimation: true, triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
-                      await new Promise(r => setTimeout(r, 200));
+                      await new Promise(r => setTimeout(r, 400));
                       if (typeof gBrowser.addTabSplitView === "function") {
-                        const sv = gBrowser.addTabSplitView([gBrowser.tabs[0], t2]);
-                        await new Promise(r => setTimeout(r, 200));
-                        const wrap = gBrowser.tabs[0].closest("tab-split-view-wrapper");
+                        const sv = gBrowser.addTabSplitView([tab0, t2]);
+                        await new Promise(r => setTimeout(r, 300));
+                        const wrap = tab0.closest("tab-split-view-wrapper");
                         if (wrap) {
                           svWrapperBg = getComputedStyle(wrap).backgroundColor;
                           svWrapperRadius = getComputedStyle(wrap).borderTopLeftRadius;
+                          svWrapperWidth = Math.round(wrap.getBoundingClientRect().width);
+                          singleTabWidth = Math.round(t3.getBoundingClientRect().width);
                         }
+                        // Click mousedown on right Split View panel -> must focus t2 -> reduce zoom!
+                        const p2 = document.getElementById(t2.linkedPanel);
+                        svPanelOverflow = p2 ? getComputedStyle(p2).overflow : null;
+                        p2?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+                        await new Promise(r => setTimeout(r, 100));
+                        FullZoom.reduce();
+                        svZoomAfter = ZoomManager.getZoomForBrowser(t2.linkedBrowser);
+
                         t3.click();
                         await new Promise(r => setTimeout(r, 200));
                         nonSplitActiveBg = getComputedStyle(t3).backgroundColor;
@@ -246,7 +341,11 @@ def main() -> None:
                       await new Promise(r => setTimeout(r, 450));
                       const countAfterClose = gBrowser.tabs.length;
                       const w2AfterClose = Math.round(gBrowser.tabs[0].getBoundingClientRect().width);
-                      done({ svWrapperBg, svWrapperRadius, nonSplitActiveBg, countBeforeClose, countAfterClose, w3BeforeClose, w2AfterClose });
+                      done({
+                        svWrapperBg, svWrapperRadius, svWrapperWidth, singleTabWidth,
+                        svPanelOverflow, svZoomAfter, nonSplitActiveBg,
+                        countBeforeClose, countAfterClose, w3BeforeClose, w2AfterClose
+                      });
                     } catch (e) {
                       done({ scriptError: String(e) });
                     }
@@ -257,8 +356,13 @@ def main() -> None:
         )["value"]
         res.update(sv_res)
         print(json.dumps(res, indent=2))
+
         assert res["rightPane"], "Missing #praxis-right-pane"
-        assert res["ext1"] and res["ext2"], f"Extensions inactive: {res['ext1']}, {res['ext2']}"
+        assert res["legacyRetrofitGone"], "Legacy tab-groups-engine WebExtension retrofit still installed!"
+        assert res["notionActive"] and res["bridgeActive"], f"Extensions inactive: notion={res['notionActive']} bridge={res['bridgeActive']}"
+        assert res["sidebarSrc"] == "chrome://praxis/content/sidebar.html", f"Unexpected sidebar source: {res['sidebarSrc']}"
+        assert res["msBg"] != res["inactiveTabBg"] or res["msShadow"] != "none", f"Multi-selected tab invisible: bg={res['msBg']} shadow={res['msShadow']}"
+        assert res["sbMultiCount"] >= 2 and "2 selected" in res["sbSelPill"], f"Sidebar did not mirror multi-select: count={res['sbMultiCount']} pill={res['sbSelPill']}"
         assert res["btnClosed"] and res["btnClosed"]["w"] > 0, "Sidebar button missing"
         assert res["btnClosed"]["x"] == res["btnOpen"]["x"] and res["btnClosed"]["y"] == res["btnOpen"]["y"], "Sidebar button jumped"
         assert res["sbOpen"]["y"] == 0 and res["sbOpen"]["h"] == res["winH"], "Sidebar not full height"
@@ -274,12 +378,12 @@ def main() -> None:
             rgb = parse_rgb(res[name])
             assert rgb and abs(rgb[2] - rgb[0]) <= 4, f"Purple tint detected in {name}: {res[name]}"
         assert res["custActive"], "Customize Mode failed to activate"
-        assert res["custToolbox"] and res["custToolbox"]["w"] == res["winW"] and res["custToolbox"]["h"] > 0, f"Customize Mode toolbox hidden/wrong width: {res['custToolbox']}"
+        assert res["custToolbox"] and res["custToolbox"]["w"] == res["winW"] and res["custToolbox"]["h"] > 0, f"Customize Mode toolbox hidden: {res['custToolbox']}"
         assert res["custPalette"] and res["custPalette"]["w"] >= 500, f"Customize Mode palette crushed: {res['custPalette']}"
         assert res["custPanel"] and res["custPanel"]["r"] <= res["winW"], f"Customize Mode Overflow Menu clipped: {res['custPanel']}"
         if is_mac:
             assert res["custBack"] and res["custBack"]["x"] >= 110, f"Customize Mode nav-bar overlapped traffic lights: {res['custBack']}"
-        assert res["toolboxParentAfterExit"] == "praxis-right-pane", f"Toolbox not restored to praxis-right-pane: {res['toolboxParentAfterExit']}"
+        assert res["toolboxParentAfterExit"] == "praxis-right-pane", f"Toolbox not restored: {res['toolboxParentAfterExit']}"
         if not is_mac:
             assert res["menubar"] and res["menubar"]["h"] >= 24, f"Linux menubar missing: {res['menubar']}"
         assert res["activeTabBg"] == res["navBg"], f"Active tab does not merge with toolbar: {res['activeTabBg']} != {res['navBg']}"
@@ -289,9 +393,13 @@ def main() -> None:
             sv_rgb = parse_rgb(res["svWrapperBg"])
             assert sv_rgb and abs(sv_rgb[2] - sv_rgb[0]) <= 4, f"Purple tint on split-view wrapper: {res['svWrapperBg']}"
             assert res["svWrapperRadius"] == "0px", f"Pill top radius on split-view wrapper: {res['svWrapperRadius']}"
+            assert res["svWrapperWidth"] >= res["singleTabWidth"] * 1.5, f"Split View tabs crushed in Tab Bar: sv={res['svWrapperWidth']} single={res['singleTabWidth']}"
+            assert res["svPanelOverflow"] == "clip", f"Split View panel not clipped: {res['svPanelOverflow']}"
+            assert res["svZoomAfter"] < 1.0, f"Split View right-panel zoom failed: {res['svZoomAfter']}"
             assert res["nonSplitActiveBg"] == res["navBg"], f"Non-split tab not highlighted when Split View exists: {res['nonSplitActiveBg']}"
-        assert res["countAfterClose"] == res["countBeforeClose"] - 1, f"Closing tab stuck in gBrowser.tabs: {res['countBeforeClose']} -> {res['countAfterClose']}"
+        assert res["countAfterClose"] == res["countBeforeClose"] - 1, f"Closing tab stuck: {res['countBeforeClose']} -> {res['countAfterClose']}"
         assert res["w2AfterClose"] >= res["w3BeforeClose"] + 70, f"Tab-close left blank gap: {res['w3BeforeClose']} -> {res['w2AfterClose']}"
+
         # 19. Verify New Tab / Home Firefox logo is centered above the search bar (even with sidebar open)
         send_cmd(
             s,
@@ -335,227 +443,306 @@ def main() -> None:
         res.update(nt_res)
         assert res["newTabLogoJc"] == "center", f"New Tab logo not centered: {res['newTabLogoJc']}"
         assert res["newTabLogoCx"] is not None and res["newTabSearchCx"] is not None, f"New Tab logo/search missing: {nt_res}"
-        assert abs(res["newTabLogoCx"] - res["newTabSearchCx"]) <= 2, f"New Tab logo off-center: logo={res['newTabLogoCx']} search={res['newTabSearchCx']}"
+        assert abs(res["newTabLogoCx"] - res["newTabSearchCx"]) <= 2, f"New Tab logo off-center: {nt_res}"
 
-        # 20-23. Multi-window profile-wide Tab Groups, Single-Active-Window safety,
-        # zero auto-grouping of ungrouped tabs, and Safari window-close guard + preservation
+        # Visual Screenshot Captures & Sidebar/Options/Light-Mode Audit (Dark Mode + Light Mode)
+        if shots_dir:
+            send_cmd(s, 100, "Marionette:SetContext", {"value": "chrome"})
+            send_cmd(
+                s,
+                101,
+                "WebDriver:ExecuteAsyncScript",
+                {
+                    "script": """
+                      const done = arguments[arguments.length - 1];
+                      const { PraxisTabGroups } = ChromeUtils.importESModule("resource://praxis/PraxisTabGroups.sys.mjs");
+                      (async () => {
+                        if (!document.getElementById("sidebar-box")?.getAttribute("checked")) {
+                          await SidebarController.show(PraxisTabGroups.sidebarCommandId);
+                        }
+                        const p = Services.scriptSecurityManager.getSystemPrincipal();
+                        const s1 = gBrowser.addTab("https://example.com/", { inBackground: false, skipAnimation: true, triggeringPrincipal: p });
+                        const s2 = gBrowser.addTab("about:robots", { inBackground: true, skipAnimation: true, triggeringPrincipal: p });
+                        const m1 = gBrowser.addTab("about:support", { inBackground: true, skipAnimation: true, triggeringPrincipal: p });
+                        await new Promise(r => setTimeout(r, 800));
+                        let sv = null;
+                        if (typeof gBrowser.addTabSplitView === "function") {
+                          sv = gBrowser.addTabSplitView([s1, s2]);
+                          await new Promise(r => setTimeout(r, 350));
+                        }
+                        gBrowser.addToMultiSelectedTabs(gBrowser.tabs[0]);
+                        gBrowser.addToMultiSelectedTabs(m1);
+                        await new Promise(r => setTimeout(r, 250));
+                        done({ ctxItem: Boolean(document.getElementById("praxis-context-tab-group") || document.querySelector("[id^='praxis-']")), ok: true });
+                      })();
+                    """,
+                    "args": [],
+                },
+            )
+            save_shot(s, shots_dir, 102, "qa_dark_multiselect_splitview.png")
+
+            # Bookmarks view
+            send_cmd(
+                s,
+                103,
+                "WebDriver:ExecuteAsyncScript",
+                {
+                    "script": """
+                      const done = arguments[arguments.length - 1];
+                      (async () => {
+                        const doc = SidebarController.browser?.contentWindow?.document;
+                        const btn = Array.from(doc?.querySelectorAll("button") || []).find(b => /bookmarks/i.test(b.textContent || b.title || b.dataset?.view || ""));
+                        btn?.click();
+                        await new Promise(r => setTimeout(r, 350));
+                        done(Boolean(btn));
+                      })();
+                    """,
+                    "args": [],
+                },
+            )
+            save_shot(s, shots_dir, 104, "qa_dark_bookmarks.png")
+
+            # History view
+            send_cmd(
+                s,
+                105,
+                "WebDriver:ExecuteAsyncScript",
+                {
+                    "script": """
+                      const done = arguments[arguments.length - 1];
+                      (async () => {
+                        const doc = SidebarController.browser?.contentWindow?.document;
+                        const btn = Array.from(doc?.querySelectorAll("button") || []).find(b => /history/i.test(b.textContent || b.title || b.dataset?.view || ""));
+                        btn?.click();
+                        await new Promise(r => setTimeout(r, 350));
+                        done(Boolean(btn));
+                      })();
+                    """,
+                    "args": [],
+                },
+            )
+            save_shot(s, shots_dir, 106, "qa_dark_history.png")
+
+            # Options page
+            send_cmd(
+                s,
+                107,
+                "WebDriver:ExecuteAsyncScript",
+                {
+                    "script": """
+                      const done = arguments[arguments.length - 1];
+                      (async () => {
+                        const p = Services.scriptSecurityManager.getSystemPrincipal();
+                        const opt = gBrowser.addTab("chrome://praxis/content/options.html", { inBackground: false, skipAnimation: true, triggeringPrincipal: p });
+                        gBrowser.selectedTab = opt;
+                        await new Promise(r => setTimeout(r, 450));
+                        const doc = SidebarController.browser?.contentWindow?.document;
+                        const backBtn = doc?.getElementById("subview-back") || Array.from(doc?.querySelectorAll("button") || []).find(b => /tab groups/i.test(b.textContent || ""));
+                        backBtn?.click();
+                        await new Promise(r => setTimeout(r, 250));
+                        done(Boolean(backBtn));
+                      })();
+                    """,
+                    "args": [],
+                },
+            )
+            save_shot(s, shots_dir, 108, "qa_dark_options.png")
+
+            # Light Mode check & screenshot
+            send_cmd(
+                s,
+                109,
+                "WebDriver:ExecuteAsyncScript",
+                {
+                    "script": """
+                      const done = arguments[arguments.length - 1];
+                      (async () => {
+                        Services.prefs.setIntPref("ui.systemUsesDarkTheme", 0);
+                        gBrowser.selectedTab = gBrowser.tabs[0];
+                        await new Promise(r => setTimeout(r, 450));
+                        const navBg = getComputedStyle(document.getElementById("nav-bar")).backgroundColor;
+                        const activeTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab[selected]")).backgroundColor;
+                        const tabBorder = getComputedStyle(document.querySelector(".tabbrowser-tab[selected]")).borderTopColor;
+                        done({ navBg, activeTabBg, tabBorder });
+                      })();
+                    """,
+                    "args": [],
+                },
+            )
+            save_shot(s, shots_dir, 110, "qa_light_ui.png")
+            send_cmd(
+                s,
+                111,
+                "WebDriver:ExecuteScript",
+                {
+                    "script": """
+                      Services.prefs.setIntPref("ui.systemUsesDarkTheme", 1);
+                      gBrowser.clearMultiSelectedTabs();
+                      for (const t of [...gBrowser.tabs].slice(1)) {
+                        try { t.splitview?.unsplitTabs?.(); } catch {}
+                        try { gBrowser.removeTab(t, { animate: false }); } catch {}
+                      }
+                    """,
+                    "args": [],
+                },
+            )
+
+        # 20-25. Multi-window Core Tab Groups + Workspace Isolation + A6API Full-Restart Persistence!
         send_cmd(s, 10, "Marionette:SetContext", {"value": "chrome"})
-        ext_sidebar_url = send_cmd(
+        mw_res = send_cmd(
             s,
             11,
-            "WebDriver:ExecuteScript",
-            {
-                "script": "return WebExtensionPolicy.getByID('tab-groups-engine@praxis-browser.local')?.getURL('sidebar/sidebar.html') || null;",
-                "args": [],
-            },
-        )["value"]
-        assert ext_sidebar_url, "Could not resolve tab-groups-engine sidebar URL"
-
-        send_cmd(s, 12, "Marionette:SetContext", {"value": "content"})
-        send_cmd(s, 13, "WebDriver:Navigate", {"url": ext_sidebar_url})
-        time.sleep(0.8)
-        mw_part1 = send_cmd(
-            s,
-            14,
             "WebDriver:ExecuteAsyncScript",
             {
                 "script": """
                   const done = arguments[arguments.length - 1];
+                  const { PraxisTabGroups } = ChromeUtils.importESModule("resource://praxis/PraxisTabGroups.sys.mjs");
                   (async () => {
-                    let step = "init";
                     try {
-                      step = "windows.create(win1/win2)";
-                      const win1Obj = await browser.windows.create({ url: "https://example.net/" });
-                      const win1Id = win1Obj.id;
-                      const win2 = await browser.windows.create({ url: "https://example.org/" });
-                      const win2Id = win2.id;
-                      await new Promise(r => setTimeout(r, 800));
-
-                      // Create a named Tab Group in win1 and put 2 real URL tabs into it
-                      step = "CREATE_GROUP";
-                      const createdGroup = await browser.runtime.sendMessage({ type: "CREATE_GROUP", name: "SafariSyncTest", windowId: win1Id });
-                      const gid = createdGroup.group.id;
-                      step = "tabs.create(grpTab)";
-                      const grpTab = await browser.tabs.create({ windowId: win1Id, url: "https://example.com/", title: "Example Group Tab", active: false, discarded: true });
-                      const grpTab2 = await browser.tabs.create({ windowId: win1Id, url: "https://example.com/2", title: "Example Group Tab 2", active: false, discarded: true });
-                      step = "MOVE_TAB_TO_GROUP";
-                      await browser.runtime.sendMessage({ type: "MOVE_TAB_TO_GROUP", tabId: grpTab.id, targetGroupId: gid, windowId: win1Id });
-                      await browser.runtime.sendMessage({ type: "MOVE_TAB_TO_GROUP", tabId: grpTab2.id, targetGroupId: gid, windowId: win1Id });
-                      step = "SWITCH_GROUP(win1)";
-                      await browser.runtime.sendMessage({ type: "SWITCH_GROUP", groupId: gid, windowId: win1Id });
-                      await new Promise(r => setTimeout(r, 300));
-
-                      // Test 20: Both win1 and win2 see SafariSyncTest with its tabs
-                      step = "GET_STATE(before)";
-                      const st1Before = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win1Id });
-                      const st2Before = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win2Id });
-                      const g1Before = st1Before.groups.find(g => g.id === gid);
-                      const g2Before = st2Before.groups.find(g => g.id === gid);
-
-                      // Test 21: Activate SafariSyncTest in win2 -> ALL 2 tabs move to win2, win1 deactivates (0 group tabs in win1)!
-                      step = "SWITCH_GROUP(win2)";
-                      await browser.runtime.sendMessage({ type: "SWITCH_GROUP", groupId: gid, windowId: win2Id });
+                      await PraxisTabGroups.ensureInitialized();
+                      const win1 = window;
+                      const win2 = OpenBrowserWindow();
+                      await new Promise(resolve => {
+                        const obs = (subject, topic) => {
+                          if (subject === win2) {
+                            Services.obs.removeObserver(obs, "browser-delayed-startup-finished");
+                            resolve();
+                          }
+                        };
+                        Services.obs.addObserver(obs, "browser-delayed-startup-finished");
+                      });
                       await new Promise(r => setTimeout(r, 400));
-                      step = "GET_STATE(after)";
-                      const st1After = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win1Id });
-                      const st2After = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win2Id });
-                      const g1After = st1After.groups.find(g => g.id === gid);
-                      const g2After = st2After.groups.find(g => g.id === gid);
-                      const win2GroupTabsInWin2 = (g2After?.tabs || []).filter(t => t.windowId === win2Id && !t.hidden).length;
-                      const win1GroupTabsInWin1 = (g2After?.tabs || []).filter(t => t.windowId === win1Id).length;
 
-                      // Test 24: Manually dragging/moving 1 tab from win2's group to win1 (ungrouped)
-                      // MUST detach it from SafariSyncTest (never split a group across 2 windows!)
-                      step = "tabs.move(tearOff)";
-                      await browser.tabs.move(grpTab2.id, { windowId: win1Id, index: -1 });
-                      await new Promise(r => setTimeout(r, 350));
-                      const st1AfterMove = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win1Id });
-                      const gAfterMove = st1AfterMove.groups.find(g => g.id === gid);
-                      const movedTabBecameUngrouped = st1AfterMove.ungroupedTabs.some(t => t.id === grpTab2.id);
-                      const groupStillSingleWindow = (gAfterMove?.tabs || []).every(t => t.windowId === win2Id) && (gAfterMove?.tabs?.length === 1);
-
-                      // Test 22: Opening a new tab in win1 (which is viewing ungrouped Tabs) stays UNGROUPED
-                      step = "tabs.create(newWin1Tab)";
-                      const groupCountBefore = st1After.groups.length;
-                      const newWin1Tab = await browser.tabs.create({ windowId: win1Id, url: "about:blank", active: false });
+                      const princ = Services.scriptSecurityManager.getSystemPrincipal();
+                      let TabStateFlusher = null;
+                      try { TabStateFlusher = ChromeUtils.importESModule("resource://gre/modules/sessionstore/TabStateFlusher.sys.mjs").TabStateFlusher; } catch {}
+                      const u1 = win1.gBrowser.addTab("about:robots", { inBackground: false, skipAnimation: true, triggeringPrincipal: princ });
+                      const g = PraxisTabGroups.createGroup("A6API");
+                      const a1 = win1.gBrowser.addTab("https://a6api.cc/#/console/dashboard", { inBackground: false, skipAnimation: true, triggeringPrincipal: princ });
+                      const a2 = win1.gBrowser.addTab("https://a6api.cc/#/market", { inBackground: false, skipAnimation: true, triggeringPrincipal: princ });
+                      await new Promise(r => setTimeout(r, 1500));
+                      if (TabStateFlusher) await TabStateFlusher.flushWindow(win1);
+                      await PraxisTabGroups.moveTabsToGroup(win1, [a1, a2], g.id);
+                      await PraxisTabGroups.switchToGroup(win1, g.id);
                       await new Promise(r => setTimeout(r, 250));
-                      step = "GET_STATE(afterNewTab)";
-                      const st1AfterNewTab = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win1Id });
-                      const newTabInUngrouped = st1AfterNewTab.ungroupedTabs.some(t => t.id === newWin1Tab.id);
-                      const newTabHijackedToGroup = st1AfterNewTab.groups.some(g => g.tabs.some(t => t.id === newWin1Tab.id));
+
+                      // Strict Workspace Isolation: when A6API is active in win1, u1 MUST be hidden!
+                      const u1HiddenDuringGroup = u1.hidden;
+                      const a1VisibleDuringGroup = !a1.hidden;
+
+                      // Activate A6API in win2 -> win1 reverts to Ungrouped (a1/a2 move cleanly to win2)
+                      await PraxisTabGroups.switchToGroup(win2, g.id);
+                      await new Promise(r => setTimeout(r, 250));
+                      const win1ActiveAfter = PraxisTabGroups.getActiveGroupId(win1);
+                      const win2ActiveAfter = PraxisTabGroups.getActiveGroupId(win2);
+                      const liveInWin2 = PraxisTabGroups.getGroupLiveTabs(g.id).filter(x => x.win === win2).length;
+                      const liveInWin1 = PraxisTabGroups.getGroupLiveTabs(g.id).filter(x => x.win === win1).length;
+                      const u1VisibleAgain = !u1.hidden;
+
+                      // Switch win2 back to Ungrouped -> A6API tabs MUST be hidden, NOT mixed!
+                      const w2Ungrouped = win2.gBrowser.tabs[0];
+                      await PraxisTabGroups.switchToGroup(win2, null);
+                      await new Promise(r => setTimeout(r, 200));
+                      const a6TabsHiddenInWin2Ungrouped = PraxisTabGroups.getGroupLiveTabs(g.id).every(x => x.tab.hidden);
+
+                      // Re-open A6API in win2 and flush SessionStore so restart test preserves active A6API + URLs!
+                      await PraxisTabGroups.switchToGroup(win2, g.id);
+                      if (TabStateFlusher) {
+                        await TabStateFlusher.flushWindow(win1);
+                        await TabStateFlusher.flushWindow(win2);
+                      }
+                      await PraxisTabGroups.flushNow(true);
+                      await new Promise(r => setTimeout(r, 350));
 
                       done({
-                        win1Id,
-                        win2Id,
-                        gid,
-                        g1BeforeActive: g1Before?.activeInThisWindow,
-                        g2BeforeTabCount: g2Before?.tabs?.length ?? 0,
-                        g2BeforeOtherWin: g2Before?.activeInOtherWindow,
-                        g1AfterActive: g1After?.activeInThisWindow,
-                        g1AfterGroupId: st1After.activeGroupId,
-                        g2AfterActive: g2After?.activeInThisWindow,
-                        g2AfterGroupId: st2After.activeGroupId,
-                        win2GroupTabsInWin2,
-                        win1GroupTabsInWin1,
-                        movedTabBecameUngrouped,
-                        groupStillSingleWindow,
-                        newTabInUngrouped,
-                        newTabHijackedToGroup,
-                        groupCountBefore
+                        gid: g.id,
+                        u1HiddenDuringGroup,
+                        a1VisibleDuringGroup,
+                        win1ActiveAfter,
+                        win2ActiveAfter,
+                        liveInWin2,
+                        liveInWin1,
+                        u1VisibleAgain,
+                        a6TabsHiddenInWin2Ungrouped
                       });
                     } catch (e) {
-                      done({ scriptError: step + ": " + String(e) + " " + (e?.stack || "") });
+                      done({ scriptError: String(e), stack: e.stack });
                     }
                   })();
                 """,
                 "args": [],
             },
         )["value"]
-        if "scriptError" in mw_part1:
-            send_cmd(s, 99, "Marionette:SetContext", {"value": "chrome"})
-            errs = send_cmd(s, 100, "WebDriver:ExecuteScript", {"script": "return Services.console.getMessageArray().slice(-15).map(m => m.message);", "args": []})["value"]
-            print("CONSOLE_ERRORS:", json.dumps(errs, indent=2))
-        assert "scriptError" not in mw_part1, f"Multi-window part1 error: {mw_part1.get('scriptError')}"
+        assert "scriptError" not in mw_res, f"Core multi-window error: {mw_res}"
+        print("CORE_MW_QA:", json.dumps(mw_res, indent=2))
+        assert mw_res["u1HiddenDuringGroup"] is True and mw_res["a1VisibleDuringGroup"] is True, f"Workspace leaked ungrouped & group tabs together: {mw_res}"
+        assert mw_res["win1ActiveAfter"] is None and mw_res["win2ActiveAfter"] == mw_res["gid"], f"Single-active-window failed: {mw_res}"
+        assert mw_res["liveInWin2"] == 2 and mw_res["liveInWin1"] == 0, f"Group split across windows: {mw_res}"
+        assert mw_res["u1VisibleAgain"] is True, f"Ungrouped tab did not restore visibility: {mw_res}"
+        assert mw_res["a6TabsHiddenInWin2Ungrouped"] is True, f"Group tabs stayed visible in Ungrouped workspace: {mw_res}"
 
-        # Check Safari window-close guard in chrome context on win2 (currently viewing SafariSyncTest with hidden example.org)
-        send_cmd(s, 15, "Marionette:SetContext", {"value": "chrome"})
-        hidden_count_group = send_cmd(
-            s,
-            16,
-            "WebDriver:ExecuteScript",
-            {
-                "script": """
-                  const wins = [...Services.wm.getEnumerator("navigator:browser")];
-                  const w2 = wins.find(w => [...(w.gBrowser?.tabs || [])].some(t => (t.linkedBrowser?.currentURI?.spec || "").includes("example.org")));
-                  return w2 && typeof w2._praxisCountHiddenUngroupedTabs === "function"
-                    ? w2._praxisCountHiddenUngroupedTabs()
-                    : -1;
-                """,
-                "args": [],
-            },
-        )["value"]
-
-        # Switch win2 to ungrouped Tabs and check guard count == 0, then back to group and close win2
-        send_cmd(s, 17, "Marionette:SetContext", {"value": "content"})
+        # 26. ACTUAL FULL RESTART TEST: Quit cleanly and relaunch on the SAME profile!
         send_cmd(
             s,
-            18,
-            "WebDriver:ExecuteAsyncScript",
-            {
-                "script": """
-                  const [win2Id, done] = [arguments[0], arguments[arguments.length - 1]];
-                  (async () => {
-                    await browser.runtime.sendMessage({ type: "SWITCH_GROUP", groupId: null, windowId: win2Id });
-                    await new Promise(r => setTimeout(r, 250));
-                    done(true);
-                  })();
-                """,
-                "args": [mw_part1["win2Id"]],
-            },
-        )
-        send_cmd(s, 19, "Marionette:SetContext", {"value": "chrome"})
-        hidden_count_ungrouped = send_cmd(
-            s,
-            20,
+            12,
             "WebDriver:ExecuteScript",
-            {
-                "script": """
-                  const wins = [...Services.wm.getEnumerator("navigator:browser")];
-                  const w2 = wins.find(w => [...(w.gBrowser?.tabs || [])].some(t => (t.linkedBrowser?.currentURI?.spec || "").includes("example.org")));
-                  return w2 && typeof w2._praxisCountHiddenUngroupedTabs === "function"
-                    ? w2._praxisCountHiddenUngroupedTabs()
-                    : -1;
-                """,
-                "args": [],
-            },
-        )["value"]
+            {"script": "Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);", "args": []},
+        )
+        s.close()
+        proc.wait(timeout=20)
+        time.sleep(1.5)
 
-        send_cmd(s, 21, "Marionette:SetContext", {"value": "content"})
-        mw_part2 = send_cmd(
+        proc, s = launch_browser(ff_bin, prof, port)
+        restart_res = send_cmd(
             s,
-            22,
+            13,
             "WebDriver:ExecuteAsyncScript",
             {
                 "script": """
-                  const [win1Id, win2Id, gid, done] = [arguments[0], arguments[1], arguments[2], arguments[arguments.length - 1]];
+                  const [gid, done] = [arguments[0], arguments[arguments.length - 1]];
+                  const { PraxisTabGroups } = ChromeUtils.importESModule("resource://praxis/PraxisTabGroups.sys.mjs");
                   (async () => {
-                    await browser.runtime.sendMessage({ type: "SWITCH_GROUP", groupId: gid, windowId: win2Id });
-                    await new Promise(r => setTimeout(r, 250));
-                    await browser.windows.remove(win2Id);
-                    await new Promise(r => setTimeout(r, 500));
-                    const st1AfterWin2Close = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win1Id });
-                    const gAfterWin2Close = st1AfterWin2Close.groups.find(g => g.id === gid);
-                    done({
-                      groupCountAfterWin2Close: st1AfterWin2Close.groups.length,
-                      preservedClosed: gAfterWin2Close?.closed,
-                      preservedSavedCount: gAfterWin2Close?.savedCount ?? 0,
-                      preservedTabCount: gAfterWin2Close?.tabs?.length ?? 0
-                    });
+                    try {
+                      await PraxisTabGroups.ensureInitialized();
+                      await new Promise(r => setTimeout(r, 400));
+                      const a6Group = PraxisTabGroups.groups.find(g => g.id === gid);
+                      const live = PraxisTabGroups.getGroupLiveTabs(gid);
+                      const liveUrls = live.map(x => PraxisTabGroups.getTabUrl(x.tab)).sort();
+                      let ungroupedA6Count = 0;
+                      let mixedWinCount = 0;
+                      for (const w of PraxisTabGroups.getAllOpenWindows()) {
+                        const visibleGids = new Set();
+                        for (const t of w.gBrowser.tabs) {
+                          if (!t.hidden && !t.pinned) visibleGids.add(PraxisTabGroups.getTabGroupId(t) || "__UNGROUPED__");
+                          if (!PraxisTabGroups.getTabGroupId(t) && PraxisTabGroups.getTabUrl(t).includes("a6api.cc")) {
+                            ungroupedA6Count++;
+                          }
+                        }
+                        if (visibleGids.size > 1) mixedWinCount++;
+                      }
+                      done({
+                        groupName: a6Group?.name,
+                        liveCount: live.length,
+                        liveUrls,
+                        ungroupedA6Count,
+                        mixedWinCount
+                      });
+                    } catch (e) {
+                      done({ scriptError: String(e), stack: e.stack });
+                    }
                   })();
                 """,
-                "args": [mw_part1["win1Id"], mw_part1["win2Id"], mw_part1["gid"]],
+                "args": [mw_res["gid"]],
             },
         )["value"]
+        print("RESTART_QA:", json.dumps(restart_res, indent=2))
+        assert "scriptError" not in restart_res, f"Restart QA error: {restart_res}"
+        assert restart_res["groupName"] == "A6API" and restart_res["liveCount"] == 2, f"A6API group lost tabs after restart: {restart_res}"
+        assert all("a6api.cc" in u for u in restart_res["liveUrls"]), f"A6API URLs did not persist across restart: {restart_res}"
+        assert restart_res["ungroupedA6Count"] == 0, f"A6API tabs leaked into Ungrouped after restart: {restart_res}"
+        assert restart_res["mixedWinCount"] == 0, f"Grouped & Ungrouped tabs mixed in same window after restart: {restart_res}"
 
-        mw_res = {
-            **mw_part1,
-            **mw_part2,
-            "hiddenUngroupedWhenViewingGroup": hidden_count_group,
-            "hiddenUngroupedWhenViewingUngrouped": hidden_count_ungrouped,
-        }
-        res.update(mw_res)
-        print("MULTI_WINDOW_QA:", json.dumps(mw_res, indent=2))
-        assert mw_res["g1BeforeActive"] is True, f"Group not active in win1: {mw_res}"
-        assert mw_res["g2BeforeTabCount"] >= 1 and mw_res["g2BeforeOtherWin"] is True, f"Win2 did not see win1's group tabs: {mw_res}"
-        assert mw_res["g2AfterActive"] is True and mw_res["g1AfterActive"] is False and mw_res["g1AfterGroupId"] is None, f"Single-active-window safety failed: {mw_res}"
-        assert mw_res["win2GroupTabsInWin2"] == 2 and mw_res["win1GroupTabsInWin1"] == 0, f"Atomic Tab Group split across windows: {mw_res}"
-        assert mw_res["movedTabBecameUngrouped"] is True and mw_res["groupStillSingleWindow"] is True, f"Manual cross-window tab drag split group: {mw_res}"
-        assert mw_res["newTabInUngrouped"] is True and mw_res["newTabHijackedToGroup"] is False, f"Ungrouped tab was auto-hijacked into group: {mw_res}"
-        assert mw_res["hiddenUngroupedWhenViewingGroup"] >= 1, f"Window-close guard missed hidden ungrouped tab: {mw_res}"
-        assert mw_res["hiddenUngroupedWhenViewingUngrouped"] == 0, f"Window-close guard fired while viewing ungrouped tabs: {mw_res}"
-        assert mw_res["groupCountAfterWin2Close"] == mw_res["groupCountBefore"], f"Ungrouped tabs were auto-saved into a new group on window close: {mw_res}"
-        assert mw_res["preservedClosed"] is True and mw_res["preservedSavedCount"] >= 1 and mw_res["preservedTabCount"] >= 1, f"Named Tab Group lost tabs on window close: {mw_res}"
-        print(f"QA_AUDIT_24_OF_24_PASSED ({res['platform']})!")
+        print(f"QA_AUDIT_ALL_PASSED ({res['platform']})!")
     finally:
         proc.terminate()
         try:

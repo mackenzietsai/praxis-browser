@@ -1,9 +1,21 @@
-// Praxis Tab Groups Engine — Safari-Style Minimalist Sidebar (sidebar.js)
-// Unified terminology ("Unload Tab" / "Unload Group") + full Bookmarks & History management.
+// Praxis Browser Core — Native Chrome Safari Sidebar (chrome://praxis/content/sidebar.js)
+// Direct Chrome Core UI (NO WebExtension runtime, NO Retrofit).
 
+const { PraxisTabGroups } = ChromeUtils.importESModule(
+  "resource://praxis/PraxisTabGroups.sys.mjs"
+);
+const { PlacesUtils } = ChromeUtils.importESModule(
+  "resource://gre/modules/PlacesUtils.sys.mjs"
+);
+const { AppConstants } = ChromeUtils.importESModule(
+  "resource://gre/modules/AppConstants.sys.mjs"
+);
+
+const topWin = window.browsingContext?.topChromeWindow || window.top;
 const ungroupedSection = document.getElementById("ungrouped-section");
 const groupsSection = document.getElementById("groups-section");
 const popover = document.getElementById("popover-menu");
+const selectionPill = document.getElementById("selection-pill");
 
 let ungroupedExpanded = true;
 let lastState = null;
@@ -11,6 +23,8 @@ let currentView = "tabs"; // "tabs" | "bookmarks" | "history"
 let bookmarkQuery = "";
 let historyQuery = "";
 let editingGroupId = null;
+let lastAnchorTab = null;
+let draggedTabs = [];
 const collapsedFolders = new Set();
 
 const SVG_GROUP_ICON = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="8.2" height="8.2" rx="1.8"/><path d="M5.8 10.2v2a1.8 1.8 0 0 0 1.8 1.8h4.6A1.8 1.8 0 0 0 14 12.2V7.6a1.8 1.8 0 0 0-1.8-1.8h-2"/></svg>`;
@@ -20,22 +34,86 @@ const SVG_MORE = `<svg viewBox="0 0 16 16" width="14" height="14" fill="currentC
 const SVG_CHEVRON = `<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 2.5 7.8 6 4.2 9.5"/></svg>`;
 const SVG_SHIELD = `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8 3 3.8v3.9c0 3.2 2.1 5.6 5 6.5 2.9-.9 5-3.3 5-6.5V3.8L8 1.8Z"/></svg>`;
 const SVG_MOON = `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 9.7A5.3 5.3 0 1 1 6.3 3a4.2 4.2 0 0 0 6.7 6.7Z"/></svg>`;
+const SVG_SPLIT = `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.8"/><line x1="8" y1="3" x2="8" y2="13"/></svg>`;
+
 const FALLBACK_GLOBE_DATA_URI =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%238e8e93' stroke-width='1.2'%3E%3Ccircle cx='8' cy='8' r='6.2'/%3E%3Cellipse cx='8' cy='8' rx='3' ry='6.2'/%3E%3Cline x1='1.8' y1='8' x2='14.2' y2='8'/%3E%3Cline x1='2.8' y1='5' x2='13.2' y2='5'/%3E%3Cline x1='2.8' y1='11' x2='13.2' y2='11'/%3E%3C/svg%3E";
 
-let cachedWindowId = null;
-
-async function getMyWindowId() {
-  if (Number.isFinite(cachedWindowId)) return cachedWindowId;
-  const win = await browser.windows.getCurrent().catch(() => null);
-  if (Number.isFinite(win?.id)) cachedWindowId = win.id;
-  return cachedWindowId;
+function escapeHtml(text) {
+  return String(text || "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
 }
 
-async function send(msg) {
-  const windowId = await getMyWindowId();
-  return browser.runtime.sendMessage({ windowId, ...msg });
+function isMultiSelectModifier(e) {
+  return AppConstants.platform === "macosx" ? e.metaKey : e.ctrlKey;
 }
+
+// ---------------------------------------------------------------------------
+// Clean Native Modal Helper (replaces raw browser prompt() / confirm())
+// ---------------------------------------------------------------------------
+
+function showModal({ title, fields = [], okLabel = "Save", danger = false }) {
+  return new Promise((resolve) => {
+    const backdrop = document.getElementById("modal-backdrop");
+    const titleEl = document.getElementById("modal-title");
+    const fieldsEl = document.getElementById("modal-fields");
+    const btnOk = document.getElementById("modal-ok");
+    const btnCancel = document.getElementById("modal-cancel");
+
+    titleEl.textContent = title;
+    fieldsEl.innerHTML = "";
+    btnOk.textContent = okLabel;
+    btnOk.style.background = danger ? "#ff453a" : "var(--accent)";
+
+    const inputs = {};
+    for (const f of fields) {
+      const inp = document.createElement("input");
+      inp.className = "modal-input";
+      inp.type = "text";
+      inp.placeholder = f.placeholder || "";
+      inp.value = f.value || "";
+      fieldsEl.appendChild(inp);
+      inputs[f.id] = inp;
+    }
+
+    const cleanup = (result) => {
+      backdrop.classList.add("hidden");
+      btnOk.onclick = null;
+      btnCancel.onclick = null;
+      document.removeEventListener("keydown", onKey);
+      resolve(result);
+    };
+
+    const submit = () => {
+      const out = {};
+      for (const f of fields) out[f.id] = inputs[f.id].value;
+      cleanup(out);
+    };
+
+    const onKey = (e) => {
+      if (e.key === "Escape") cleanup(null);
+      else if (e.key === "Enter") submit();
+    };
+
+    btnOk.onclick = submit;
+    btnCancel.onclick = () => cleanup(null);
+    document.addEventListener("keydown", onKey);
+    backdrop.classList.remove("hidden");
+
+    const first = fields[0] ? inputs[fields[0].id] : btnOk;
+    first?.focus?.();
+    first?.select?.();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Popover Context Menus
+// ---------------------------------------------------------------------------
 
 function closePopover() {
   popover.classList.add("hidden");
@@ -62,21 +140,17 @@ function openPopoverAt(x, y, items) {
     popover.appendChild(btn);
   }
   popover.classList.remove("hidden");
-  const popW = popover.offsetWidth || 210;
-  const popH = popover.offsetHeight || 150;
-  let left = Math.min(x, window.innerWidth - popW - 8);
-  left = Math.max(8, left);
-  let top = y;
-  if (top + popH > window.innerHeight - 8) {
-    top = Math.max(8, y - popH);
-  }
+  const popW = popover.offsetWidth || 220;
+  const popH = popover.offsetHeight || 160;
+  let left = Math.max(8, Math.min(x, window.innerWidth - popW - 8));
+  let top = y + popH > window.innerHeight - 8 ? Math.max(8, y - popH) : y;
   popover.style.left = `${left}px`;
   popover.style.top = `${top}px`;
 }
 
 function openPopoverForElement(anchorEl, items) {
   const rect = anchorEl.getBoundingClientRect();
-  openPopoverAt(rect.right - 210, rect.bottom + 4, items);
+  openPopoverAt(rect.right - 220, rect.bottom + 4, items);
 }
 
 document.addEventListener("click", () => closePopover());
@@ -86,6 +160,7 @@ document.addEventListener("keydown", (e) => {
 
 function attachDropTarget(el, targetGroupId) {
   el.addEventListener("dragover", (e) => {
+    if (!draggedTabs.length) return;
     e.preventDefault();
     el.classList.add("drag-over");
   });
@@ -93,53 +168,113 @@ function attachDropTarget(el, targetGroupId) {
   el.addEventListener("drop", (e) => {
     e.preventDefault();
     el.classList.remove("drag-over");
-    const tabId = Number(e.dataTransfer.getData("text/plain"));
-    if (Number.isFinite(tabId)) {
-      send({ type: "MOVE_TAB_TO_GROUP", tabId, targetGroupId });
+    if (draggedTabs.length) {
+      const tabs = [...draggedTabs];
+      draggedTabs = [];
+      PraxisTabGroups.moveTabsToGroup(topWin, tabs, targetGroupId);
     }
   });
 }
 
-// ---------------------------------------------------------------------------
-// Unified Menus ("Unload Tab" / "Unload Group" matching Firefox native menu)
-// ---------------------------------------------------------------------------
+function getActionTabs(clickedTabInfo) {
+  if (!clickedTabInfo?.tab) return [];
+  const gb = topWin.gBrowser;
+  const multi = Array.from(gb?.selectedTabs || []);
+  if (multi.length > 1 && multi.includes(clickedTabInfo.tab)) {
+    return multi;
+  }
+  return [clickedTabInfo.tab];
+}
 
-function buildTabMenuItems(tab, currentGroupId) {
+function buildTabMenuItems(tabInfo, currentGroupId) {
   const items = [];
-  if (!tab.discarded) {
+  const actionTabs = getActionTabs(tabInfo);
+  const isMulti = actionTabs.length > 1;
+  const n = actionTabs.length;
+
+  // Split View creation / management directly inside Sidebar!
+  if (isMulti && actionTabs.length === 2 && !actionTabs.some((t) => t.pinned || t.splitview)) {
     items.push({
-      label: "Unload Tab (0 RAM)",
-      onClick: () => send({ type: "HIBERNATE_TAB", tabId: tab.id })
+      label: "Open 2 Tabs in Split View",
+      onClick: () => PraxisTabGroups.createSplitViewFromTabs(topWin, actionTabs)
+    });
+  } else if (!isMulti && tabInfo.tab?.splitview) {
+    items.push({
+      label: "Reverse Split View Panes",
+      onClick: () => PraxisTabGroups.reverseSplitView(tabInfo.tab)
+    });
+    items.push({
+      label: "Separate Split View",
+      onClick: () => PraxisTabGroups.separateSplitView(tabInfo.tab)
     });
   }
-  items.push({
-    label: tab.whitelisted ? "Remove Domain from Whitelist" : "Never-Unload Whitelist Domain",
-    onClick: () => send({ type: "TOGGLE_WHITELIST_DOMAIN", url: tab.url })
-  });
-  if (lastState?.groups?.length) {
+
+  if (items.length > 0) items.push("---");
+
+  const canUnload = actionTabs.some((t) => !PraxisTabGroups.isTabDiscarded(t));
+  if (canUnload && tabInfo.tab) {
+    items.push({
+      label: isMulti ? `Unload ${n} Tabs (0 RAM)` : "Unload Tab (0 RAM)",
+      onClick: () => PraxisTabGroups.unloadTabs(actionTabs, true)
+    });
+  }
+
+  if (!isMulti) {
+    items.push({
+      label: tabInfo.whitelisted ? "Remove Domain from Whitelist" : "Never-Unload Whitelist Domain",
+      onClick: () => PraxisTabGroups.toggleWhitelistDomain(tabInfo.url)
+    });
+  }
+
+  if (tabInfo.tab) {
     items.push("---");
-    for (const g of lastState.groups) {
-      if (g.id !== currentGroupId) {
-        items.push({
-          label: `Move to "${g.name}"`,
-          onClick: () => send({ type: "MOVE_TAB_TO_GROUP", tabId: tab.id, targetGroupId: g.id })
-        });
+    items.push({
+      label: isMulti ? `New Tab Group with ${n} Tabs` : "New Tab Group with Tab",
+      onClick: async () => {
+        const g = await PraxisTabGroups.createGroupFromTabs(topWin, actionTabs, "Untitled");
+        if (g?.id) {
+          editingGroupId = g.id;
+          render();
+        }
+      }
+    });
+
+    if (lastState?.groups?.length) {
+      for (const g of lastState.groups) {
+        if (g.id !== currentGroupId) {
+          items.push({
+            label: `Move to "${g.name}"`,
+            onClick: () => PraxisTabGroups.moveTabsToGroup(topWin, actionTabs, g.id)
+          });
+        }
       }
     }
     if (currentGroupId) {
       items.push({
         label: "Move to Ungrouped Tabs",
-        onClick: () => send({ type: "MOVE_TAB_TO_GROUP", tabId: tab.id, targetGroupId: null })
+        onClick: () => PraxisTabGroups.moveTabsToGroup(topWin, actionTabs, null)
       });
     }
   }
+
   items.push("---");
   items.push({
-    label: currentGroupId ? "Remove from Tab Group" : "Close Tab",
+    label: isMulti
+      ? (currentGroupId ? `Remove ${n} Tabs from Group` : `Close ${n} Tabs`)
+      : (currentGroupId ? "Remove from Tab Group" : "Close Tab"),
     danger: true,
-    onClick: async () => {
-      await send({ type: "CLOSE_TAB", tabId: tab.id });
-      await render();
+    onClick: () => {
+      if (tabInfo.tab) {
+        PraxisTabGroups.closeTabs(topWin, actionTabs);
+      } else if (currentGroupId) {
+        // Saved-only tab inside closed group
+        const g = PraxisTabGroups.groups.find((x) => x.id === currentGroupId);
+        if (g && Array.isArray(g.savedTabs)) {
+          g.savedTabs = g.savedTabs.filter((_st, idx) => idx !== tabInfo.savedIndex);
+          PraxisTabGroups.scheduleSave(true);
+          render();
+        }
+      }
     }
   });
   return items;
@@ -151,23 +286,24 @@ function buildUngroupedMenuItems(ungroupedTabs) {
     {
       label: `New Tab Group with ${n} ${n === 1 ? "Tab" : "Tabs"}`,
       onClick: async () => {
-        const res = await send({ type: "NEW_GROUP_FROM_UNGROUPED", name: "Untitled" });
-        if (res?.group?.id) {
-          editingGroupId = res.group.id;
+        const tabs = ungroupedTabs.map((t) => t.tab).filter(Boolean);
+        const g = await PraxisTabGroups.createGroupFromTabs(topWin, tabs, "Untitled");
+        if (g?.id) {
+          editingGroupId = g.id;
           render();
         }
       }
     },
     {
       label: "Unload All Ungrouped Tabs (0 RAM)",
-      onClick: () => send({ type: "HIBERNATE_UNGROUPED" })
+      onClick: () => PraxisTabGroups.unloadTabs(ungroupedTabs.map((t) => t.tab).filter(Boolean), true)
     },
     "---",
     {
       label: "Copy All Links",
       onClick: () => {
         const urls = ungroupedTabs.map((t) => t.url).filter(Boolean).join("\n");
-        navigator.clipboard.writeText(urls).catch(() => {});
+        navigator.clipboard?.writeText(urls).catch(() => {});
       }
     }
   ];
@@ -177,20 +313,20 @@ function buildGroupMenuItems(g) {
   return [
     {
       label: "New Tab in Group",
-      onClick: () => send({ type: "CREATE_TAB_IN_GROUP", groupId: g.id })
+      onClick: () => PraxisTabGroups.createTabInGroup(topWin, g.id)
     },
     {
       label: g.closed ? "Open Tab Group" : "Close & Unload Group (0 RAM)",
       onClick: () =>
         g.closed
-          ? send({ type: "SWITCH_GROUP", groupId: g.id })
-          : send({ type: "CLOSE_GROUP", groupId: g.id })
+          ? PraxisTabGroups.switchToGroup(topWin, g.id)
+          : PraxisTabGroups.closeGroupInPlace(g.id, false)
     },
     {
       label: "Copy Links",
       onClick: () => {
         const urls = (g.tabs || []).map((t) => t.url).filter(Boolean).join("\n");
-        navigator.clipboard.writeText(urls).catch(() => {});
+        navigator.clipboard?.writeText(urls).catch(() => {});
       }
     },
     "---",
@@ -204,50 +340,43 @@ function buildGroupMenuItems(g) {
     {
       label: "Delete",
       danger: true,
-      onClick: () => {
-        send({ type: "DELETE_GROUP", groupId: g.id, closeTabs: false });
-      }
+      onClick: () => PraxisTabGroups.deleteGroup(g.id, false)
     }
   ];
 }
 
 // ---------------------------------------------------------------------------
-// Full-Featured Bookmarks View (Search, Add Current Tab, New Folder, Edit, Delete)
+// Native Bookmarks View (PlacesUtils + real page-icon favicons)
 // ---------------------------------------------------------------------------
-
-async function getActiveTabInfo() {
-  const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-  return tabs[0] || null;
-}
 
 function buildBookmarkMenuItems(node) {
   return [
     {
       label: "Open in New Tab",
-      onClick: () => browser.tabs.create({ url: node.url })
+      onClick: () => openUrlInCurrentWorkspace(node.uri)
     },
     {
       label: "Copy Link",
-      onClick: () => navigator.clipboard.writeText(node.url || "").catch(() => {})
+      onClick: () => navigator.clipboard?.writeText(node.uri || "").catch(() => {})
     },
     "---",
     {
-      label: "Edit Title",
+      label: "Edit Bookmark",
       onClick: async () => {
-        const title = prompt("Bookmark title:", node.title || "");
-        if (title !== null && title.trim()) {
-          await browser.bookmarks.update(node.id, { title: title.trim() });
-          render();
-        }
-      }
-    },
-    {
-      label: "Edit URL",
-      onClick: async () => {
-        const url = prompt("Bookmark URL:", node.url || "");
-        if (url !== null && url.trim()) {
-          await browser.bookmarks.update(node.id, { url: url.trim() });
-          render();
+        const res = await showModal({
+          title: "Edit Bookmark",
+          fields: [
+            { id: "title", placeholder: "Title", value: node.title || "" },
+            { id: "url", placeholder: "URL", value: node.uri || "" }
+          ]
+        });
+        if (res && res.url?.trim()) {
+          await PlacesUtils.bookmarks.update({
+            guid: node.guid,
+            title: res.title.trim() || res.url.trim(),
+            url: res.url.trim()
+          });
+          renderBookmarkList();
         }
       }
     },
@@ -256,8 +385,8 @@ function buildBookmarkMenuItems(node) {
       label: "Delete Bookmark",
       danger: true,
       onClick: async () => {
-        await browser.bookmarks.remove(node.id);
-        render();
+        await PlacesUtils.bookmarks.remove(node.guid);
+        renderBookmarkList();
       }
     }
   ];
@@ -268,24 +397,33 @@ function buildFolderMenuItems(folder) {
     {
       label: "Bookmark Current Tab Here",
       onClick: async () => {
-        const tab = await getActiveTabInfo();
-        if (tab?.url) {
-          await browser.bookmarks.create({
-            parentId: folder.id,
-            title: tab.title || tab.url,
-            url: tab.url
+        const tab = topWin.gBrowser.selectedTab;
+        const url = PraxisTabGroups.getTabUrl(tab);
+        if (url) {
+          await PlacesUtils.bookmarks.insert({
+            parentGuid: folder.guid,
+            type: PlacesUtils.bookmarks.TYPE_BOOKMARK,
+            title: PraxisTabGroups.getTabTitle(tab),
+            url
           });
-          render();
+          renderBookmarkList();
         }
       }
     },
     {
       label: "New Subfolder",
       onClick: async () => {
-        const name = prompt("New folder name:");
-        if (name && name.trim()) {
-          await browser.bookmarks.create({ parentId: folder.id, title: name.trim() });
-          render();
+        const res = await showModal({
+          title: "New Subfolder",
+          fields: [{ id: "name", placeholder: "Folder name", value: "" }]
+        });
+        if (res?.name?.trim()) {
+          await PlacesUtils.bookmarks.insert({
+            parentGuid: folder.guid,
+            type: PlacesUtils.bookmarks.TYPE_FOLDER,
+            title: res.name.trim()
+          });
+          renderBookmarkList();
         }
       }
     },
@@ -293,10 +431,13 @@ function buildFolderMenuItems(folder) {
     {
       label: "Rename Folder",
       onClick: async () => {
-        const name = prompt("Rename folder:", folder.title || "");
-        if (name && name.trim()) {
-          await browser.bookmarks.update(folder.id, { title: name.trim() });
-          render();
+        const res = await showModal({
+          title: "Rename Folder",
+          fields: [{ id: "name", placeholder: "Folder name", value: folder.title || "" }]
+        });
+        if (res?.name?.trim()) {
+          await PlacesUtils.bookmarks.update({ guid: folder.guid, title: res.name.trim() });
+          renderBookmarkList();
         }
       }
     },
@@ -304,18 +445,32 @@ function buildFolderMenuItems(folder) {
       label: "Delete Folder",
       danger: true,
       onClick: async () => {
-        if (confirm(`Delete folder "${folder.title}" and all bookmarks inside?`)) {
-          await browser.bookmarks.removeTree(folder.id);
-          render();
+        const ok = await showModal({
+          title: `Delete "${folder.title}" and all contents?`,
+          okLabel: "Delete",
+          danger: true
+        });
+        if (ok !== null) {
+          await PlacesUtils.bookmarks.remove(folder.guid);
+          renderBookmarkList();
         }
       }
     }
   ];
 }
 
+function openUrlInCurrentWorkspace(url) {
+  const gb = topWin.gBrowser;
+  const tab = gb.addTrustedTab(url, { inBackground: false });
+  const activeGid = PraxisTabGroups.getActiveGroupId(topWin);
+  if (activeGid) PraxisTabGroups.setTabGroupId(tab, activeGid);
+  gb.selectedTab = tab;
+}
+
 async function renderBookmarksView() {
   ungroupedSection.innerHTML = "";
   groupsSection.innerHTML = "";
+  selectionPill.classList.add("hidden");
 
   const bar = document.createElement("div");
   bar.className = "view-toolbar";
@@ -338,14 +493,16 @@ async function renderBookmarksView() {
   btnAddCur.title = "Bookmark Current Tab";
   btnAddCur.textContent = "+";
   btnAddCur.addEventListener("click", async () => {
-    const tab = await getActiveTabInfo();
-    if (tab?.url) {
-      await browser.bookmarks.create({
-        parentId: "toolbar_____",
-        title: tab.title || tab.url,
-        url: tab.url
-      }).catch(() => browser.bookmarks.create({ title: tab.title || tab.url, url: tab.url }));
-      render();
+    const tab = topWin.gBrowser.selectedTab;
+    const url = PraxisTabGroups.getTabUrl(tab);
+    if (url) {
+      await PlacesUtils.bookmarks.insert({
+        parentGuid: PlacesUtils.bookmarks.toolbarGuid,
+        type: PlacesUtils.bookmarks.TYPE_BOOKMARK,
+        title: PraxisTabGroups.getTabTitle(tab),
+        url
+      });
+      renderBookmarkList();
     }
   });
   actions.appendChild(btnAddCur);
@@ -355,11 +512,17 @@ async function renderBookmarksView() {
   btnNewFolder.title = "New Bookmark Folder";
   btnNewFolder.innerHTML = SVG_FOLDER_ICON;
   btnNewFolder.addEventListener("click", async () => {
-    const name = prompt("New bookmark folder name:");
-    if (name && name.trim()) {
-      await browser.bookmarks.create({ parentId: "toolbar_____", title: name.trim() })
-        .catch(() => browser.bookmarks.create({ title: name.trim() }));
-      render();
+    const res = await showModal({
+      title: "New Bookmark Folder",
+      fields: [{ id: "name", placeholder: "Folder name", value: "" }]
+    });
+    if (res?.name?.trim()) {
+      await PlacesUtils.bookmarks.insert({
+        parentGuid: PlacesUtils.bookmarks.toolbarGuid,
+        type: PlacesUtils.bookmarks.TYPE_FOLDER,
+        title: res.name.trim()
+      });
+      renderBookmarkList();
     }
   });
   actions.appendChild(btnNewFolder);
@@ -382,13 +545,13 @@ async function renderBookmarksView() {
 
 async function renderBookmarkList() {
   groupsSection.innerHTML = "";
-  const q = bookmarkQuery.trim().toLowerCase();
+  const q = bookmarkQuery.trim();
 
   if (q) {
-    const matches = await browser.bookmarks.search(q);
+    const matches = await PlacesUtils.bookmarks.search({ query: q });
     for (const node of matches) {
       if (!node.url) continue;
-      groupsSection.appendChild(makeBookmarkRow(node, 0));
+      groupsSection.appendChild(makeBookmarkRow({ guid: node.guid, title: node.title, uri: node.url.href }, 0));
     }
     if (groupsSection.children.length === 0) {
       const empty = document.createElement("div");
@@ -399,74 +562,83 @@ async function renderBookmarkList() {
     return;
   }
 
-  const tree = await browser.bookmarks.getTree();
-  const renderNodes = (nodes, depth = 0) => {
-    for (const node of nodes) {
-      if (node.url) {
+  const tree = await PlacesUtils.promiseBookmarksTree(PlacesUtils.bookmarks.rootGuid);
+  const roots = [
+    { guid: PlacesUtils.bookmarks.toolbarGuid, label: "Bookmarks Toolbar" },
+    { guid: PlacesUtils.bookmarks.menuGuid, label: "Bookmarks Menu" },
+    { guid: PlacesUtils.bookmarks.unfiledGuid, label: "Other Bookmarks" }
+  ];
+
+  const byGuid = new Map((tree.children || []).map((c) => [c.guid, c]));
+
+  const renderNodes = (nodes, depth) => {
+    for (const node of nodes || []) {
+      if (node.uri) {
         groupsSection.appendChild(makeBookmarkRow(node, depth));
-      } else if (node.children) {
-        const isRoot = depth === 0;
-        if (!isRoot && node.title) {
-          const isCollapsed = collapsedFolders.has(node.id);
-          const fRow = document.createElement("div");
-          fRow.className = "row folder-row";
-          fRow.style.paddingLeft = `${8 + Math.min(depth - 1, 3) * 12}px`;
-          fRow.addEventListener("click", () => {
-            if (isCollapsed) collapsedFolders.delete(node.id);
-            else collapsedFolders.add(node.id);
-            renderBookmarkList();
-          });
-          fRow.addEventListener("contextmenu", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            openPopoverAt(e.clientX, e.clientY, buildFolderMenuItems(node));
-          });
+      } else if (node.typeCode === PlacesUtils.bookmarks.TYPE_FOLDER) {
+        const isCollapsed = collapsedFolders.has(node.guid);
+        const fRow = document.createElement("div");
+        fRow.className = "row folder-row";
+        fRow.style.paddingLeft = `${8 + Math.min(depth, 4) * 12}px`;
+        fRow.addEventListener("click", () => {
+          if (isCollapsed) collapsedFolders.delete(node.guid);
+          else collapsedFolders.add(node.guid);
+          renderBookmarkList();
+        });
+        fRow.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openPopoverAt(e.clientX, e.clientY, buildFolderMenuItems(node));
+        });
 
-          const icon = document.createElement("span");
-          icon.className = "row-icon";
-          icon.innerHTML = SVG_FOLDER_ICON;
-          fRow.appendChild(icon);
+        const icon = document.createElement("span");
+        icon.className = "row-icon";
+        icon.innerHTML = SVG_FOLDER_ICON;
+        fRow.appendChild(icon);
 
-          const title = document.createElement("span");
-          title.className = "row-title";
-          title.textContent = node.title;
-          fRow.appendChild(title);
+        const title = document.createElement("span");
+        title.className = "row-title";
+        title.textContent = node.title || "Untitled Folder";
+        fRow.appendChild(title);
 
-          const right = document.createElement("span");
-          right.className = "row-right";
-          const hover = document.createElement("span");
-          hover.className = "hover-controls";
-          const more = document.createElement("button");
-          more.className = "more-btn";
-          more.innerHTML = SVG_MORE;
-          more.addEventListener("click", (e) => {
-            e.stopPropagation();
-            openPopoverForElement(more, buildFolderMenuItems(node));
-          });
-          hover.appendChild(more);
-          const chev = document.createElement("span");
-          chev.className = "chevron" + (!isCollapsed ? " open" : "");
-          chev.innerHTML = SVG_CHEVRON;
-          hover.appendChild(chev);
-          right.appendChild(hover);
-          fRow.appendChild(right);
-          groupsSection.appendChild(fRow);
+        const right = document.createElement("span");
+        right.className = "row-right";
+        const hover = document.createElement("span");
+        hover.className = "hover-controls";
+        const more = document.createElement("button");
+        more.className = "more-btn";
+        more.innerHTML = SVG_MORE;
+        more.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openPopoverForElement(more, buildFolderMenuItems(node));
+        });
+        hover.appendChild(more);
+        const chev = document.createElement("span");
+        chev.className = "chevron" + (!isCollapsed ? " open" : "");
+        chev.innerHTML = SVG_CHEVRON;
+        hover.appendChild(chev);
+        right.appendChild(hover);
+        fRow.appendChild(right);
+        groupsSection.appendChild(fRow);
 
-          if (!isCollapsed) renderNodes(node.children, depth + 1);
-        } else {
-          renderNodes(node.children, depth + 1);
-        }
+        if (!isCollapsed) renderNodes(node.children, depth + 1);
       }
     }
   };
-  renderNodes(tree, 0);
+
+  for (const r of roots) {
+    const folder = byGuid.get(r.guid);
+    if (folder) {
+      renderNodes([{ ...folder, title: r.label }], 0);
+    }
+  }
 }
 
 function makeBookmarkRow(node, depth) {
   const row = document.createElement("div");
   row.className = "row tab-row";
-  row.style.paddingLeft = `${10 + Math.min(depth, 3) * 12}px`;
-  row.addEventListener("click", () => browser.tabs.create({ url: node.url }));
+  row.style.paddingLeft = `${10 + Math.min(depth, 4) * 12}px`;
+  row.addEventListener("click", () => openUrlInCurrentWorkspace(node.uri));
   row.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -475,13 +647,16 @@ function makeBookmarkRow(node, depth) {
 
   const icon = document.createElement("img");
   icon.className = "tab-favicon";
-  icon.src = FALLBACK_GLOBE_DATA_URI;
+  icon.src = node.uri?.startsWith("http") ? `page-icon:${node.uri}` : FALLBACK_GLOBE_DATA_URI;
+  icon.onerror = () => {
+    icon.src = FALLBACK_GLOBE_DATA_URI;
+  };
   row.appendChild(icon);
 
   const title = document.createElement("span");
   title.className = "row-title";
-  title.textContent = node.title || node.url;
-  title.title = node.url;
+  title.textContent = node.title || node.uri;
+  title.title = node.uri;
   row.appendChild(title);
 
   const right = document.createElement("span");
@@ -502,12 +677,13 @@ function makeBookmarkRow(node, depth) {
 }
 
 // ---------------------------------------------------------------------------
-// Full-Featured History View (Search, Open, Copy, Delete Item)
+// Native History View (Places SQLite + real page-icon favicons)
 // ---------------------------------------------------------------------------
 
 async function renderHistoryView() {
   ungroupedSection.innerHTML = "";
   groupsSection.innerHTML = "";
+  selectionPill.classList.add("hidden");
 
   const bar = document.createElement("div");
   bar.className = "view-toolbar";
@@ -535,22 +711,23 @@ async function renderHistoryView() {
   await renderHistoryList();
 }
 
+async function queryHistory(q) {
+  return PlacesUtils.withConnectionWrapper("PraxisSidebarHistory", async (db) => {
+    const like = `%${q.trim().toLowerCase()}%`;
+    const sql = q.trim()
+      ? `SELECT url, title FROM moz_places WHERE visit_count > 0 AND (lower(url) LIKE :q OR lower(ifnull(title, '')) LIKE :q) ORDER BY last_visit_date DESC LIMIT 120`
+      : `SELECT url, title FROM moz_places WHERE visit_count > 0 ORDER BY last_visit_date DESC LIMIT 120`;
+    const rows = await db.executeCached(sql, q.trim() ? { q: like } : {});
+    return rows.map((r) => ({
+      url: r.getResultByName("url"),
+      title: r.getResultByName("title")
+    }));
+  });
+}
+
 async function renderHistoryList() {
   groupsSection.innerHTML = "";
-  if (!browser.history) {
-    const msg = document.createElement("div");
-    msg.className = "section-heading";
-    msg.textContent = "History API unavailable";
-    groupsSection.appendChild(msg);
-    return;
-  }
-
-  const items = await browser.history.search({
-    text: historyQuery.trim(),
-    startTime: 0,
-    maxResults: 100
-  });
-
+  const items = await queryHistory(historyQuery).catch(() => []);
   if (!items.length) {
     const empty = document.createElement("div");
     empty.className = "section-heading";
@@ -563,17 +740,17 @@ async function renderHistoryList() {
     if (!item.url) continue;
     const row = document.createElement("div");
     row.className = "row tab-row";
-    row.addEventListener("click", () => browser.tabs.create({ url: item.url }));
+    row.addEventListener("click", () => openUrlInCurrentWorkspace(item.url));
 
     const menuItems = [
-      { label: "Open in New Tab", onClick: () => browser.tabs.create({ url: item.url }) },
-      { label: "Copy Link", onClick: () => navigator.clipboard.writeText(item.url).catch(() => {}) },
+      { label: "Open in New Tab", onClick: () => openUrlInCurrentWorkspace(item.url) },
+      { label: "Copy Link", onClick: () => navigator.clipboard?.writeText(item.url).catch(() => {}) },
       "---",
       {
         label: "Delete from History",
         danger: true,
         onClick: async () => {
-          await browser.history.deleteUrl({ url: item.url });
+          await PlacesUtils.history.remove(item.url);
           renderHistoryList();
         }
       }
@@ -587,7 +764,10 @@ async function renderHistoryList() {
 
     const icon = document.createElement("img");
     icon.className = "tab-favicon";
-    icon.src = FALLBACK_GLOBE_DATA_URI;
+    icon.src = item.url.startsWith("http") ? `page-icon:${item.url}` : FALLBACK_GLOBE_DATA_URI;
+    icon.onerror = () => {
+      icon.src = FALLBACK_GLOBE_DATA_URI;
+    };
     row.appendChild(icon);
 
     const title = document.createElement("span");
@@ -615,42 +795,69 @@ async function renderHistoryList() {
 }
 
 // ---------------------------------------------------------------------------
-// Main Tab Groups View
+// Main Tab Groups View (Synced 1:1 with Top Tab Bar + Multi-Select + Split View)
 // ---------------------------------------------------------------------------
 
-function makeTabRow(tab, currentGroupId) {
+function makeTabRow(tabInfo, currentGroupId, splitMeta = {}) {
+  const gb = topWin.gBrowser;
   const row = document.createElement("div");
+  const splitCls = splitMeta.posClass ? ` ${splitMeta.posClass}` : "";
   row.className =
     "row tab-row" +
-    (tab.active ? " selected" : "") +
-    (tab.discarded ? " discarded" : "");
-  row.draggable = tab.id != null;
-  row.dataset.tabId = tab.id != null ? String(tab.id) : "";
+    splitCls +
+    (tabInfo.active ? " selected" : "") +
+    (tabInfo.multiselected ? " multiselected" : "") +
+    (tabInfo.discarded ? " discarded" : "");
+  row.draggable = Boolean(tabInfo.tab);
+  row.dataset.tabUid = tabInfo.uid || "";
 
-  if (tab.id != null) {
+  if (tabInfo.tab) {
     row.addEventListener("dragstart", (e) => {
-      e.dataTransfer.setData("text/plain", String(tab.id));
+      const selected = Array.from(gb.selectedTabs || []);
+      draggedTabs = selected.length > 1 && selected.includes(tabInfo.tab) ? selected : [tabInfo.tab];
+      e.dataTransfer.setData("text/plain", tabInfo.uid || "tab");
+    });
+    row.addEventListener("dragend", () => {
+      draggedTabs = [];
     });
   }
 
-  row.addEventListener("click", () => {
-    send({
-      type: "ACTIVATE_TAB",
-      tabId: tab.id,
-      groupId: currentGroupId,
-      savedIndex: tab.savedIndex ?? null
-    });
+  row.addEventListener("click", (e) => {
+    if (tabInfo.tab && isMultiSelectModifier(e)) {
+      e.stopPropagation();
+      if (!gb.selectedTabs.includes(gb.selectedTab)) {
+        gb.addToMultiSelectedTabs(gb.selectedTab);
+      }
+      if (tabInfo.tab.multiselected) {
+        gb.removeFromMultiSelectedTabs(tabInfo.tab);
+      } else {
+        gb.addToMultiSelectedTabs(tabInfo.tab);
+      }
+      lastAnchorTab = tabInfo.tab;
+      return;
+    }
+
+    if (tabInfo.tab && e.shiftKey && lastAnchorTab && lastAnchorTab.ownerGlobal === topWin) {
+      e.stopPropagation();
+      gb.clearMultiSelectedTabs();
+      gb.addRangeToMultiSelectedTabs(lastAnchorTab, tabInfo.tab);
+      return;
+    }
+
+    gb?.clearMultiSelectedTabs?.();
+    if (tabInfo.tab) lastAnchorTab = tabInfo.tab;
+    PraxisTabGroups.activateTab(topWin, tabInfo.tab, currentGroupId, tabInfo.savedIndex ?? null);
   });
 
   row.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    openPopoverAt(e.clientX, e.clientY, buildTabMenuItems(tab, currentGroupId));
+    openPopoverAt(e.clientX, e.clientY, buildTabMenuItems(tabInfo, currentGroupId));
   });
 
   const icon = document.createElement("img");
   icon.className = "tab-favicon";
-  icon.src = tab.favIconUrl || FALLBACK_GLOBE_DATA_URI;
+  icon.src = tabInfo.favIconUrl || FALLBACK_GLOBE_DATA_URI;
   icon.onerror = () => {
     icon.src = FALLBACK_GLOBE_DATA_URI;
   };
@@ -658,21 +865,28 @@ function makeTabRow(tab, currentGroupId) {
 
   const title = document.createElement("span");
   title.className = "row-title";
-  title.textContent = tab.title || tab.url;
-  title.title = tab.url;
+  title.textContent = tabInfo.title || tabInfo.url;
+  title.title = tabInfo.url;
   row.appendChild(title);
 
   const right = document.createElement("span");
   right.className = "row-right";
 
-  if (tab.whitelisted) {
+  if (tabInfo.splitViewId) {
+    const sv = document.createElement("span");
+    sv.className = "sv-badge";
+    sv.title = "In Split View";
+    sv.innerHTML = SVG_SPLIT;
+    right.appendChild(sv);
+  }
+  if (tabInfo.whitelisted) {
     const s = document.createElement("span");
     s.className = "status-icon shield";
     s.title = "Never-Unload Whitelisted";
     s.innerHTML = SVG_SHIELD;
     right.appendChild(s);
   }
-  if (tab.discarded) {
+  if (tabInfo.discarded) {
     const m = document.createElement("span");
     m.className = "status-icon";
     m.title = "Unloaded (0 RAM)";
@@ -688,7 +902,7 @@ function makeTabRow(tab, currentGroupId) {
   moreBtn.innerHTML = SVG_MORE;
   moreBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    openPopoverForElement(moreBtn, buildTabMenuItems(tab, currentGroupId));
+    openPopoverForElement(moreBtn, buildTabMenuItems(tabInfo, currentGroupId));
   });
   hover.appendChild(moreBtn);
   right.appendChild(hover);
@@ -696,15 +910,38 @@ function makeTabRow(tab, currentGroupId) {
   return row;
 }
 
+function appendTabListRows(container, tabs, groupId) {
+  for (let i = 0; i < tabs.length; i++) {
+    const t = tabs[i];
+    let posClass = "";
+    if (t.splitViewId) {
+      const prevSame = i > 0 && tabs[i - 1].splitViewId === t.splitViewId;
+      const nextSame = i < tabs.length - 1 && tabs[i + 1].splitViewId === t.splitViewId;
+      if (!prevSame && nextSame) posClass = "split-pair-start";
+      else if (prevSame && nextSame) posClass = "split-pair-mid";
+      else if (prevSame && !nextSame) posClass = "split-pair-end";
+    }
+    container.appendChild(makeTabRow(t, groupId, { posClass }));
+  }
+}
+
 function syncFooterHighlight() {
   document.getElementById("btn-footer-bookmarks").classList.toggle("active-view", currentView === "bookmarks");
   document.getElementById("btn-footer-history").classList.toggle("active-view", currentView === "history");
 }
 
-let renderSeq = 0;
-let renderTimer = null;
+function updateSelectionPill() {
+  const selected = topWin.gBrowser?.selectedTabs || [];
+  if (currentView === "tabs" && selected.length > 1) {
+    selectionPill.textContent = `${selected.length} selected`;
+    selectionPill.classList.remove("hidden");
+  } else {
+    selectionPill.classList.add("hidden");
+  }
+}
 
-function scheduleRender(delayMs = 40) {
+let renderTimer = null;
+function scheduleRender(delayMs = 20) {
   if (currentView !== "tabs") return;
   if (renderTimer) clearTimeout(renderTimer);
   renderTimer = setTimeout(() => {
@@ -714,8 +951,9 @@ function scheduleRender(delayMs = 40) {
 }
 
 async function render() {
-  const mySeq = ++renderSeq;
   syncFooterHighlight();
+  updateSelectionPill();
+
   if (currentView === "bookmarks") {
     await renderBookmarksView();
     return;
@@ -725,8 +963,7 @@ async function render() {
     return;
   }
 
-  const state = await send({ type: "GET_STATE" });
-  if (!state || mySeq !== renderSeq) return;
+  const state = PraxisTabGroups.buildWindowSnapshot(topWin);
   lastState = state;
 
   ungroupedSection.innerHTML = "";
@@ -740,7 +977,7 @@ async function render() {
       render();
     } else {
       ungroupedExpanded = true;
-      send({ type: "SWITCH_GROUP", groupId: null });
+      PraxisTabGroups.switchToGroup(topWin, null);
     }
   });
   uHeader.addEventListener("contextmenu", (e) => {
@@ -788,9 +1025,7 @@ async function render() {
     const uList = document.createElement("div");
     uList.className = "tab-children";
     attachDropTarget(uList, null);
-    for (const tab of state.ungroupedTabs) {
-      uList.appendChild(makeTabRow(tab, null));
-    }
+    appendTabListRows(uList, state.ungroupedTabs, null);
     ungroupedSection.appendChild(uList);
   }
 
@@ -803,18 +1038,18 @@ async function render() {
   for (const g of state.groups) {
     const isActive = Boolean(g.activeInThisWindow);
     const hasActiveTab = isActive && (g.tabs || []).some((t) => t.active);
+    const isEditing = editingGroupId === g.id;
 
     const gRow = document.createElement("div");
-    const isEditing = editingGroupId === g.id;
     gRow.className = "row" + ((isActive && !hasActiveTab) || isEditing ? " selected" : "");
     attachDropTarget(gRow, g.id);
 
     gRow.addEventListener("click", () => {
       if (editingGroupId === g.id) return;
       if (isActive) {
-        send({ type: "CLOSE_GROUP", groupId: g.id });
+        PraxisTabGroups.closeGroupInPlace(g.id, false);
       } else {
-        send({ type: "SWITCH_GROUP", groupId: g.id });
+        PraxisTabGroups.switchToGroup(topWin, g.id);
       }
     });
     gRow.addEventListener("contextmenu", (e) => {
@@ -834,13 +1069,13 @@ async function render() {
       inp.className = "inline-rename-input";
       inp.value = g.name;
       let committed = false;
-      const finish = async (save) => {
+      const finish = (save) => {
         if (committed) return;
         committed = true;
         editingGroupId = null;
         const val = inp.value.trim();
         if (save && val && val !== g.name) {
-          await send({ type: "RENAME_GROUP", groupId: g.id, name: val });
+          PraxisTabGroups.renameGroup(g.id, val);
         } else {
           render();
         }
@@ -866,7 +1101,7 @@ async function render() {
       gTitle.className = "row-title";
       const gCount = (g.tabs || []).length;
       const suffix = gCount > 0 ? ` <span class="row-subtitle">— ${gCount} ${gCount === 1 ? "Tab" : "Tabs"}</span>` : "";
-      gTitle.innerHTML = `${g.name.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}${suffix}`;
+      gTitle.innerHTML = `${escapeHtml(g.name)}${suffix}`;
       gRow.appendChild(gTitle);
     }
 
@@ -907,29 +1142,25 @@ async function render() {
       const tList = document.createElement("div");
       tList.className = "tab-children";
       attachDropTarget(tList, g.id);
-      for (const tab of g.tabs) {
-        tList.appendChild(makeTabRow(tab, g.id));
-      }
+      appendTabListRows(tList, g.tabs, g.id);
       groupsSection.appendChild(tList);
     }
   }
 }
 
-document.getElementById("btn-new-group").addEventListener("click", async () => {
-  const res = await send({ type: "CREATE_GROUP", name: "Untitled" });
-  if (res?.group?.id) {
-    currentView = "tabs";
-    editingGroupId = res.group.id;
-    render();
-  }
+document.getElementById("btn-new-group").addEventListener("click", () => {
+  const g = PraxisTabGroups.createGroup("Untitled");
+  currentView = "tabs";
+  editingGroupId = g.id;
+  render();
 });
 
 document.getElementById("btn-hibernate-idle").addEventListener("click", () => {
-  send({ type: "HIBERNATE_ALL_IDLE" });
+  PraxisTabGroups.hibernateAllIdle();
 });
 
 document.getElementById("btn-options").addEventListener("click", () => {
-  browser.runtime.openOptionsPage();
+  PraxisTabGroups.openOptions(topWin);
 });
 
 document.getElementById("btn-footer-bookmarks").addEventListener("click", () => {
@@ -942,17 +1173,8 @@ document.getElementById("btn-footer-history").addEventListener("click", () => {
   render();
 });
 
-browser.runtime.onMessage.addListener((msg) => {
-  if (msg?.type === "STATE_UPDATED" && currentView === "tabs") scheduleRender(20);
-});
+const unregister = PraxisTabGroups.registerSidebarRefresh(() => scheduleRender(15));
+window.addEventListener("unload", () => unregister(), { once: true });
 
-browser.tabs.onRemoved.addListener(() => scheduleRender(40));
-browser.tabs.onCreated.addListener(() => scheduleRender(40));
-browser.tabs.onActivated.addListener(() => scheduleRender(40));
-browser.tabs.onUpdated.addListener((_id, info) => {
-  if (info.title || info.url || info.discarded !== undefined || info.favIconUrl) {
-    scheduleRender(60);
-  }
-});
-
+PraxisTabGroups.ensureInitialized().then(() => render());
 render();

@@ -13,7 +13,7 @@ INSTALL_DIR="$HOME/.local/share/praxis-browser"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="$HOME/.local/share/applications"
 
-if [[ ! -d "$DIST/extensions/tab-groups-engine" ]]; then
+if [[ ! -d "$DIST/core" ]]; then
   echo "ERROR: Finished dist/ payload not found at $DIST" >&2
   exit 1
 fi

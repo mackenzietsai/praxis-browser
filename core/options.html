@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Praxis Tab Groups — Settings</title>
+  <link rel="stylesheet" href="chrome://praxis/content/options.css" />
+</head>
+<body>
+  <h1>Praxis Tab Groups — Hibernation &amp; Whitelist Policy</h1>
+
+  <label for="idleMinutes">Default Idle Hibernate Timeout (minutes)</label>
+  <input id="idleMinutes" type="number" min="1" max="1440" />
+
+  <label for="whitelist">Never-Unload Whitelist (one domain or URL pattern per line)</label>
+  <textarea id="whitelist" placeholder="*.notion.so&#10;*.notion.site&#10;localhost"></textarea>
+
+  <label for="blacklist">Instant-Unload Blacklist (hibernate immediately when leaving tab)</label>
+  <textarea id="blacklist" placeholder="example.com"></textarea>
+
+  <div class="row"><label><input id="protectPinned" type="checkbox" /> Protect Pinned Tabs from auto-hibernate</label></div>
+  <div class="row"><label><input id="protectAudible" type="checkbox" /> Protect Audible / Media Tabs from auto-hibernate</label></div>
+  <div class="row"><label><input id="mirrorToBookmarks" type="checkbox" /> Mirror Tab Groups to "Praxis Tab Groups" synced bookmarks (for iPhone/iPad Firefox)</label></div>
+
+  <button id="save">Save Policy</button><span id="status"></span>
+  <script type="module" src="chrome://praxis/content/options.js"></script>
+</body>
+</html>

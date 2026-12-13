@@ -10,7 +10,7 @@ TARGET_APP="/Applications/Praxis Browser.app"
 REAL_HOME="$(dscl . -read /Users/"$(id -un)" NFSHomeDirectory | awk '{print $2}')"
 BIN_DIR="$REAL_HOME/.local/bin"
 
-if [[ ! -d "$DIST/extensions/tab-groups-engine" ]]; then
+if [[ ! -d "$DIST/core" ]]; then
   echo "ERROR: Run scripts/build.sh first to generate dist/." >&2
   exit 1
 fi

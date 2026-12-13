@@ -1,4 +1,4 @@
-/* Praxis Browser — Apple Safari Minimalist Sidebar (sidebar.css) */
+/* Praxis Browser Core — Safari Minimalist Sidebar (chrome://praxis/content/sidebar.css) */
 :root {
   --bg: #ececee;
   --text: #1d1d1f;
@@ -6,22 +6,28 @@
   --accent: AccentColor;
   --selected-bg: AccentColor;
   --selected-text: AccentColorText;
-  --popover-bg: rgba(246, 246, 248, 0.96);
+  --multiselect-bg: color-mix(in srgb, AccentColor 24%, transparent);
+  --multiselect-ring: color-mix(in srgb, AccentColor 75%, transparent);
+  --popover-bg: rgba(246, 246, 248, 0.97);
   --popover-border: rgba(0, 0, 0, 0.12);
   --divider: rgba(0, 0, 0, 0.08);
+  --card-bg: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #222224;
+    --bg: #1e1e20;
     --text: #ececef;
     --muted: #8e8e93;
     --accent: AccentColor;
     --selected-bg: AccentColor;
     --selected-text: AccentColorText;
-    --popover-bg: rgba(44, 44, 46, 0.97);
+    --multiselect-bg: color-mix(in srgb, AccentColor 26%, transparent);
+    --multiselect-ring: color-mix(in srgb, AccentColor 80%, transparent);
+    --popover-bg: rgba(42, 42, 44, 0.97);
     --popover-border: rgba(255, 255, 255, 0.14);
     --divider: rgba(255, 255, 255, 0.09);
+    --card-bg: #262628;
   }
 }
 
@@ -44,14 +50,35 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Leave clean breathing room on the left for macOS traffic lights + fixed sidebar toggle */
+/* Safe padding for native traffic lights / Linux window buttons + fixed sidebar toggle */
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   height: 40px;
-  padding: 6px 10px 4px 116px;
+  padding: 6px 10px 4px 118px;
   flex-shrink: 0;
+  gap: 6px;
+}
+
+@media (-moz-platform: linux) {
+  .topbar {
+    padding-left: 160px;
+  }
+}
+
+.selection-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--multiselect-bg);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.selection-pill.hidden {
+  display: none;
 }
 
 .view-toolbar {
@@ -108,6 +135,7 @@ body {
   display: flex;
   align-items: center;
   gap: 4px;
+  margin-left: auto;
 }
 
 .icon-btn {
@@ -125,6 +153,7 @@ body {
 
 .icon-btn:hover {
   color: var(--text);
+  background: rgba(128, 128, 128, 0.14);
 }
 
 #content {
@@ -141,7 +170,6 @@ body {
   letter-spacing: 0.01em;
 }
 
-/* Safari behavior: NO noisy gray hover boxes — ONLY selected item gets macOS blue highlight */
 .row {
   position: relative;
   display: flex;
@@ -158,11 +186,21 @@ body {
   color: var(--selected-text);
 }
 
+.row.multiselected:not(.selected) {
+  background: var(--multiselect-bg);
+  box-shadow: inset 0 0 0 1.5px var(--multiselect-ring);
+}
+
+.row.selected.multiselected {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+}
+
 .row.selected .row-icon,
 .row.selected .row-subtitle,
 .row.selected .status-icon,
 .row.selected .chevron,
-.row.selected .more-btn {
+.row.selected .more-btn,
+.row.selected .sv-badge {
   color: rgba(255, 255, 255, 0.92);
 }
 
@@ -200,6 +238,13 @@ body {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.sv-badge {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  opacity: 0.85;
 }
 
 .status-icon {
@@ -262,6 +307,21 @@ body {
   padding-left: 8px;
 }
 
+.tab-row.split-pair-start {
+  border-left: 2px solid var(--accent);
+  border-bottom-left-radius: 0;
+}
+
+.tab-row.split-pair-mid {
+  border-left: 2px solid var(--accent);
+  border-radius: 0 7px 7px 0;
+}
+
+.tab-row.split-pair-end {
+  border-left: 2px solid var(--accent);
+  border-top-left-radius: 0;
+}
+
 .tab-row.discarded .row-title {
   opacity: 0.48;
 }
@@ -271,7 +331,6 @@ body {
   opacity: 0.45;
 }
 
-/* Safari-style inline rename input right inside the selected Tab Group row */
 .inline-rename-input {
   flex: 1;
   min-width: 0;
@@ -293,13 +352,13 @@ body {
   flex-shrink: 0;
 }
 
-/* Safari-style Bottom Footer Links */
 .sidebar-footer {
   padding: 6px 8px 10px;
   display: flex;
   flex-direction: column;
   gap: 2px;
   flex-shrink: 0;
+  border-top: 1px solid var(--divider);
 }
 
 .footer-row {
@@ -326,11 +385,10 @@ body {
   color: var(--accent);
 }
 
-/* Safari-style Popover Dropdown Menu */
 .popover {
   position: fixed;
   z-index: 9999;
-  min-width: 210px;
+  min-width: 220px;
   padding: 5px;
   border-radius: 10px;
   background: var(--popover-bg);
@@ -372,4 +430,74 @@ body {
   height: 1px;
   margin: 4px 6px;
   background: var(--divider);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-backdrop.hidden {
+  display: none;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 300px;
+  background: var(--card-bg);
+  border: 1px solid var(--popover-border);
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.modal-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.modal-input {
+  width: 100%;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  border-radius: 7px;
+  border: 1px solid var(--popover-border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.modal-input:focus {
+  border-color: var(--accent);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.modal-btn {
+  padding: 5px 12px;
+  border-radius: 7px;
+  border: none;
+  background: rgba(128, 128, 128, 0.2);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.modal-btn.primary {
+  background: var(--accent);
+  color: #ffffff;
 }

@@ -28,7 +28,7 @@ def main() -> None:
         return
 
     try:
-        for name in ("tab-groups-engine", "notion-guardian"):
+        for name in ("notion-guardian", "praxis-agent-bridge"):
             target = ext_dir / name
             if target.is_dir():
                 try:

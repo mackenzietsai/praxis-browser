@@ -1,8 +1,7 @@
-// Praxis Tab Groups Engine — Pure Core Logic (core.js)
-// Deterministic, side-effect-free functions for pattern matching, hibernation
-// policy evaluation, and group state transitions.
+// Praxis Browser Core — Pure Group & Hibernation Rules (core/praxis-rules.mjs)
+// Deterministic logic shared by PraxisTabGroups.sys.mjs and automated tests.
 
-const DEFAULT_POLICY = Object.freeze({
+export const DEFAULT_POLICY = Object.freeze({
   idleMinutes: 10,
   whitelist: [
     "*.notion.so",
@@ -18,7 +17,7 @@ const DEFAULT_POLICY = Object.freeze({
   bookmarkRootName: "Praxis Tab Groups"
 });
 
-const GROUP_COLORS = [
+export const GROUP_COLORS = Object.freeze([
   "#0a84ff",
   "#30d158",
   "#ff9f0a",
@@ -26,19 +25,20 @@ const GROUP_COLORS = [
   "#bf5af2",
   "#64d2ff",
   "#ffd60a"
-];
+]);
 
-function isInternalUrl(url) {
+export function isInternalUrl(url) {
   if (!url || typeof url !== "string") return true;
   return (
     url.startsWith("about:") ||
     url.startsWith("moz-extension:") ||
     url.startsWith("chrome:") ||
+    url.startsWith("resource:") ||
     url.startsWith("view-source:")
   );
 }
 
-function extractHost(url) {
+export function extractHost(url) {
   try {
     return new URL(url).hostname.toLowerCase();
   } catch {
@@ -46,7 +46,7 @@ function extractHost(url) {
   }
 }
 
-function matchesSinglePattern(url, rawPattern) {
+export function matchesSinglePattern(url, rawPattern) {
   if (!url || !rawPattern) return false;
   const pattern = String(rawPattern).trim().toLowerCase();
   if (!pattern) return false;
@@ -54,7 +54,6 @@ function matchesSinglePattern(url, rawPattern) {
   const lowerUrl = url.toLowerCase();
   const host = extractHost(lowerUrl);
 
-  // Full URL prefix or wildcard match if pattern includes scheme or slash
   if (pattern.includes("://") || pattern.includes("/")) {
     const escaped = pattern
       .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
@@ -62,81 +61,69 @@ function matchesSinglePattern(url, rawPattern) {
     return new RegExp(`^${escaped}$`, "i").test(lowerUrl);
   }
 
-  // Host wildcard: *.notion.so matches notion.so and www.notion.so
   if (pattern.startsWith("*.")) {
     const suffix = pattern.slice(2);
     return host === suffix || host.endsWith("." + suffix);
   }
 
-  // Exact host match
   return host === pattern;
 }
 
-function matchesAnyPattern(url, patterns) {
+export function matchesAnyPattern(url, patterns) {
   if (!Array.isArray(patterns) || patterns.length === 0) return false;
   return patterns.some((p) => matchesSinglePattern(url, p));
 }
 
-function shouldDiscardTab(tab, policy, nowMs, lastActiveMs, options = {}) {
+export function shouldDiscardTab(tabInfo, policy, nowMs, lastActiveMs, options = {}) {
   const { forceGroupClose = false, allowActive = false, activeSplitViewIds = null } = options;
 
-  if (!tab || tab.discarded) {
+  if (!tabInfo || tabInfo.discarded) {
     return { discard: false, reason: "already_discarded" };
   }
-  if (!allowActive && tab.active) {
+  if (!allowActive && tabInfo.active) {
     return { discard: false, reason: "active" };
   }
-  if (!forceGroupClose && tab.splitViewId && tab.splitViewId > 0 && activeSplitViewIds?.has(tab.splitViewId)) {
+  if (!forceGroupClose && tabInfo.splitViewId && activeSplitViewIds?.has(tabInfo.splitViewId)) {
     return { discard: false, reason: "active_split_view" };
   }
-  if (isInternalUrl(tab.url)) {
+  if (isInternalUrl(tabInfo.url)) {
     return { discard: false, reason: "internal_url" };
   }
-  if (policy.protectPinned && tab.pinned && !forceGroupClose) {
+  if (policy.protectPinned && tabInfo.pinned && !forceGroupClose) {
     return { discard: false, reason: "pinned" };
   }
-  if (policy.protectAudible && tab.audible) {
+  if (policy.protectAudible && tabInfo.audible) {
     return { discard: false, reason: "audible" };
   }
-  if (matchesAnyPattern(tab.url, policy.whitelist)) {
+  if (matchesAnyPattern(tabInfo.url, policy.whitelist)) {
     return { discard: false, reason: "whitelisted" };
   }
   if (forceGroupClose) {
     return { discard: true, reason: "group_closed" };
   }
-  if (matchesAnyPattern(tab.url, policy.blacklist)) {
+  if (matchesAnyPattern(tabInfo.url, policy.blacklist)) {
     return { discard: true, reason: "blacklisted" };
   }
 
   const idleThresholdMs = Math.max(1, Number(policy.idleMinutes || 10)) * 60 * 1000;
-  const elapsed = nowMs - (lastActiveMs || tab.lastAccessed || nowMs);
+  const elapsed = nowMs - (lastActiveMs ?? tabInfo.lastAccessed ?? nowMs);
   if (elapsed >= idleThresholdMs) {
     return { discard: true, reason: "idle_timeout" };
   }
   return { discard: false, reason: "recent" };
 }
 
-function createGroupModel(name, existingCount = 0) {
+export function createGroupModel(name, existingCount = 0) {
   const id = "grp_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
   return {
     id,
-    name: (name || "New Group").trim(),
+    name: (name || "Untitled").trim() || "Untitled",
     color: GROUP_COLORS[existingCount % GROUP_COLORS.length],
     closed: false,
-    tabIds: [],
-    savedTabs: [] // synced metadata snapshot: [{ url, title, favIconUrl, pinned }]
+    savedTabs: []
   };
 }
 
-if (typeof module !== "undefined" && module.exports) {
-  module.exports = {
-    DEFAULT_POLICY,
-    GROUP_COLORS,
-    isInternalUrl,
-    extractHost,
-    matchesSinglePattern,
-    matchesAnyPattern,
-    shouldDiscardTab,
-    createGroupModel
-  };
+export function makeTabUid() {
+  return "ptab_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
 }

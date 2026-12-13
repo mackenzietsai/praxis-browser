@@ -6,11 +6,43 @@
   #main-window {
     --praxis-chrome-bg: #f5f5f7;
     --praxis-tab-inactive-bg: #e5e5e8;
+    --praxis-tab-top-border: rgba(0, 0, 0, 0.1);
     --praxis-sidebar-bg: #ececee;
     --praxis-field-bg: rgba(0, 0, 0, 0.06);
     --praxis-panel-bg: #f5f5f7;
     --praxis-border: rgba(0, 0, 0, 0.1);
+    --toolbar-bgcolor: #f5f5f7 !important;
+    --toolbar-color: #1d1d1f !important;
+    --lwt-accent-color: #f5f5f7 !important;
+    --lwt-text-color: #1d1d1f !important;
+    --toolbox-bgcolor: #f5f5f7 !important;
+    --toolbox-bgcolor-inactive: #f5f5f7 !important;
+    --toolbar-field-background-color: rgba(0, 0, 0, 0.06) !important;
+    --toolbar-field-color: #1d1d1f !important;
+    --toolbar-field-focus-background-color: #ffffff !important;
+    --toolbar-field-border-color: rgba(0, 0, 0, 0.1) !important;
+    --urlbar-box-bgcolor: rgba(0, 0, 0, 0.06) !important;
+    --urlbar-box-hover-bgcolor: rgba(0, 0, 0, 0.11) !important;
+    --urlbar-box-active-bgcolor: rgba(0, 0, 0, 0.16) !important;
+    --urlbarView-hover-background: rgba(0, 0, 0, 0.06) !important;
+    --toolbarbutton-hover-background: rgba(0, 0, 0, 0.06) !important;
+    --toolbarbutton-active-background: rgba(0, 0, 0, 0.11) !important;
+    --button-bgcolor: rgba(0, 0, 0, 0.06) !important;
+    --button-hover-bgcolor: rgba(0, 0, 0, 0.11) !important;
+    --button-active-bgcolor: rgba(0, 0, 0, 0.15) !important;
+    --button-background-color: rgba(0, 0, 0, 0.06) !important;
+    --button-background-color-hover: rgba(0, 0, 0, 0.11) !important;
+    --button-background-color-active: rgba(0, 0, 0, 0.16) !important;
+    --color-gray-20: #e5e5e8 !important;
+    --color-gray-30: #d1d1d6 !important;
+    --color-violet-50: AccentColor !important;
+    --color-violet-60: AccentColor !important;
+    --color-violet-70: AccentColor !important;
+    --color-violet-desaturated-20: rgba(0, 0, 0, 0.05) !important;
+    --color-violet-desaturated-30: rgba(0, 0, 0, 0.08) !important;
     --color-accent-primary: AccentColor !important;
+    --color-accent-primary-hover: AccentColor !important;
+    --color-accent-primary-active: AccentColor !important;
     --focus-outline-color: AccentColor !important;
     --toolbar-field-focus-border-color: AccentColor !important;
   }
@@ -22,6 +54,7 @@
     /* Pure Apple Neutral Graphite (R == G == B, eradicates Firefox purple-slate) */
     --praxis-chrome-bg: #2c2c2e;
     --praxis-tab-inactive-bg: #151517;
+    --praxis-tab-top-border: rgba(0, 0, 0, 0.4);
     --praxis-sidebar-bg: #1e1e20;
     --praxis-field-bg: #19191b;
     --praxis-panel-bg: #262628;
@@ -147,6 +180,10 @@
   min-height: 28px !important;
 }
 
+#notifications-toolbar {
+  order: 4 !important;
+}
+
 #TabsToolbar:not(:has(.tabbrowser-tab:not([hidden]) ~ .tabbrowser-tab:not([hidden]))) {
   height: 0 !important;
   min-height: 0 !important;
@@ -207,11 +244,11 @@
   background-color: var(--praxis-tab-inactive-bg) !important;
   background-image: none !important;
   border-radius: 0 !important;
-  border-top: 1px solid rgba(0, 0, 0, 0.4) !important;
+  border-top: 1px solid var(--praxis-tab-top-border) !important;
   border-right: 1px solid var(--praxis-border) !important;
   border-left: none !important;
   border-bottom: none !important;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.16) !important;
 }
 
 .tab-background {
@@ -224,20 +261,39 @@
   outline: none !important;
 }
 
-.tabbrowser-tab:not([selected]):not([visuallyselected]) .tab-label {
+.tabbrowser-tab:not([selected]):not([visuallyselected]):not([multiselected]) .tab-label {
   opacity: 0.68 !important;
 }
 
 /* 100% consistent unloaded/discarded tab indicator: grayscale favicon + dimmed title */
-.tabbrowser-tab[pending] .tab-icon-image,
-.tabbrowser-tab[pending="true"] .tab-icon-image {
+.tabbrowser-tab:is([pending], [pending="true"], [discarded], [discarded="true"]) .tab-icon-image {
   filter: grayscale(100%) !important;
   opacity: 0.45 !important;
 }
 
-.tabbrowser-tab[pending] .tab-label,
-.tabbrowser-tab[pending="true"] .tab-label {
+.tabbrowser-tab:is([pending], [pending="true"], [discarded], [discarded="true"]) .tab-label {
   opacity: 0.48 !important;
+}
+
+/* Multi-selected tabs: unmistakable AccentColor highlight on EVERY selected tab */
+.tabbrowser-tab[multiselected]:not([selected]):not([visuallyselected]) {
+  background-color: color-mix(in srgb, AccentColor 24%, var(--praxis-chrome-bg)) !important;
+  border-top: 2px solid AccentColor !important;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, AccentColor 75%, transparent) !important;
+}
+
+.tabbrowser-tab[multiselected]:not([selected]):not([visuallyselected]) .tab-label {
+  opacity: 1 !important;
+  font-weight: 500 !important;
+}
+
+#tabbrowser-tabs:has(.tabbrowser-tab[multiselected]:not([selected])) .tabbrowser-tab[selected][multiselected] {
+  background-color: color-mix(in srgb, AccentColor 24%, var(--praxis-chrome-bg)) !important;
+  box-shadow: inset 0 2px 0 0 AccentColor, inset 0 0 0 1.5px color-mix(in srgb, AccentColor 75%, transparent) !important;
+}
+
+tab-split-view-wrapper[multiselected] {
+  box-shadow: inset 0 2px 0 0 AccentColor, inset 0 0 0 1.5px color-mix(in srgb, AccentColor 75%, transparent) !important;
 }
 
 /* Foreground active tab pops forward seamlessly into the toolbar tone (Safari-style) */
@@ -266,37 +322,64 @@
   font-weight: 500 !important;
 }
 
-/* Split View wrapper: strip Firefox purple pill, merge cleanly with Safari tab bar */
+/* Split View wrapper: proportionate width, zero Firefox purple, clear active-pane indicator */
+#tabbrowser-tabs[orient="horizontal"] tab-split-view-wrapper,
 tab-split-view-wrapper {
+  flex: 2 1 0 !important;
+  max-width: 2000px !important;
+  min-width: 160px !important;
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  align-items: stretch !important;
   background-color: var(--praxis-tab-inactive-bg) !important;
   background-image: none !important;
   border-radius: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
-  border-top: 1px solid rgba(0, 0, 0, 0.4) !important;
+  border-top: 1px solid var(--praxis-tab-top-border) !important;
   border-right: 1px solid var(--praxis-border) !important;
   border-left: none !important;
   border-bottom: none !important;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.16) !important;
 }
 
-tab-split-view-wrapper:has(.tabbrowser-tab[selected], .tabbrowser-tab[visuallyselected]) {
+#tabbrowser-tabs[orient="horizontal"] tab-split-view-wrapper:has(.tabbrowser-tab[selected], .tabbrowser-tab[visuallyselected]),
+#tabbrowser-tabs[orient="horizontal"] tab-split-view-wrapper[hasactivetab],
+tab-split-view-wrapper:has(.tabbrowser-tab[selected], .tabbrowser-tab[visuallyselected]),
+tab-split-view-wrapper[hasactivetab] {
   background-color: var(--praxis-chrome-bg) !important;
   border-radius: 0 0 6px 6px !important;
   border: none !important;
   box-shadow: none !important;
 }
 
+#tabbrowser-tabs[orient="horizontal"] tab-split-view-wrapper > .tabbrowser-tab,
+#tabbrowser-tabs[orient="horizontal"] tab-split-view-wrapper > .tabbrowser-tab[selected],
+#tabbrowser-tabs[orient="horizontal"] tab-split-view-wrapper > .tabbrowser-tab[visuallyselected],
 tab-split-view-wrapper > .tabbrowser-tab,
 tab-split-view-wrapper > .tabbrowser-tab[selected],
 tab-split-view-wrapper > .tabbrowser-tab[visuallyselected] {
+  min-width: 0 !important;
+  max-width: 1000px !important;
+  margin: 0 !important;
+  padding: 0 !important;
   background-color: transparent !important;
   background-image: none !important;
   border-top: none !important;
   border-bottom: none !important;
   border-left: none !important;
+  border-right: none !important;
   box-shadow: none !important;
   border-radius: 0 !important;
+}
+
+tab-split-view-wrapper > .tabbrowser-tab:first-child {
+  border-right: 1px solid var(--praxis-border) !important;
+}
+
+tab-split-view-wrapper[hasactivetab] > .tabbrowser-tab[selected],
+tab-split-view-wrapper[hasactivetab] > .tabbrowser-tab[visuallyselected] {
+  box-shadow: inset 0 -2px 0 0 AccentColor !important;
 }
 
 tab-split-view-wrapper > .tabbrowser-tab[selected] .tab-background,
@@ -308,10 +391,35 @@ tab-split-view-wrapper:has(.tabbrowser-tab[selected], .tabbrowser-tab[visuallyse
   box-shadow: none !important;
 }
 
+/* Split View content panels: enforce clip & clear active pane ring + draggable splitter */
+#tabbrowser-tabpanels[splitview] > .split-view-panel {
+  overflow: clip !important;
+  min-width: 140px !important;
+}
+
+#tabbrowser-tabpanels[splitview] > .split-view-panel.deck-selected::after {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  border-radius: 6px !important;
+  outline: 2px solid AccentColor !important;
+  outline-offset: -2px !important;
+}
+
+#tabbrowser-tabpanels[splitview] .split-view-splitter,
 .split-view-splitter {
   background-color: var(--praxis-border) !important;
-  min-width: 2px !important;
-  width: 2px !important;
+  min-width: 5px !important;
+  width: 5px !important;
+  margin-inline: 1px !important;
+  cursor: ew-resize !important;
+  transition: background-color 120ms ease !important;
+}
+
+#tabbrowser-tabpanels[splitview] .split-view-splitter:hover,
+.split-view-splitter:hover {
+  background-color: AccentColor !important;
 }
 
 .tab-content {
@@ -332,7 +440,7 @@ tab-split-view-wrapper:has(.tabbrowser-tab[selected], .tabbrowser-tab[visuallyse
   margin-inline-end: 0 !important;
   padding-inline-end: 0 !important;
   background-color: var(--praxis-tab-inactive-bg) !important;
-  border-top: 1px solid rgba(0, 0, 0, 0.35) !important;
+  border-top: 1px solid var(--praxis-tab-top-border) !important;
 }
 
 /* =========================================================================
@@ -542,13 +650,13 @@ tab-split-view-wrapper:has(.tabbrowser-tab[selected], .tabbrowser-tab[visuallyse
 .searchmode-switcher,
 #urlbar-searchmode-switcher {
   border-radius: 10px !important;
-  background-color: rgba(255, 255, 255, 0.07) !important;
+  background-color: var(--urlbar-box-bgcolor, rgba(128, 128, 128, 0.12)) !important;
   margin-inline-start: 2px !important;
 }
 
 .searchmode-switcher:hover,
 #urlbar-searchmode-switcher:hover {
-  background-color: rgba(255, 255, 255, 0.13) !important;
+  background-color: var(--urlbar-box-hover-bgcolor, rgba(128, 128, 128, 0.2)) !important;
 }
 
 #remote-control-box {
