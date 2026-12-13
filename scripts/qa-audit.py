@@ -131,9 +131,9 @@ def main() -> None:
                       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
                     });
                     const navBg = getComputedStyle(document.getElementById("nav-bar")).backgroundColor;
-                    const activeTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab[selected] .tab-background")).backgroundColor;
+                    const activeTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab[selected]")).backgroundColor;
                     const activeTabBgImg = getComputedStyle(document.querySelector(".tabbrowser-tab[selected] .tab-background")).backgroundImage;
-                    const inactiveTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab:not([selected]) .tab-background")).backgroundColor;
+                    const inactiveTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab:not([selected])")).backgroundColor;
                     const sbBg = getComputedStyle(document.getElementById("sidebar-box")).backgroundColor;
                     const sbShadow = getComputedStyle(document.getElementById("sidebar-box")).boxShadow;
                     const bc = document.querySelector(".browserContainer");
@@ -233,7 +233,7 @@ def main() -> None:
                         }
                         t3.click();
                         await new Promise(r => setTimeout(r, 200));
-                        nonSplitActiveBg = getComputedStyle(t3.querySelector(".tab-background")).backgroundColor;
+                        nonSplitActiveBg = getComputedStyle(t3).backgroundColor;
                         sv?.unsplitTabs?.();
                         await new Promise(r => setTimeout(r, 200));
                       }

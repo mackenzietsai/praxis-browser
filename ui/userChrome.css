@@ -203,16 +203,25 @@
   border: none !important;
 }
 
-.tab-background {
-  margin: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25) !important;
+.tabbrowser-tab {
   background-color: var(--praxis-tab-inactive-bg) !important;
   background-image: none !important;
+  border-radius: 0 !important;
   border-top: 1px solid rgba(0, 0, 0, 0.4) !important;
   border-right: 1px solid var(--praxis-border) !important;
   border-left: none !important;
   border-bottom: none !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25) !important;
+}
+
+.tab-background {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  outline: none !important;
 }
 
 .tabbrowser-tab:not([selected]):not([visuallyselected]) .tab-label {
@@ -232,11 +241,20 @@
 }
 
 /* Foreground active tab pops forward seamlessly into the toolbar tone (Safari-style) */
-.tabbrowser-tab[selected] .tab-background,
-.tabbrowser-tab[visuallyselected] .tab-background {
+.tabbrowser-tab[selected],
+.tabbrowser-tab[visuallyselected] {
   background-color: var(--praxis-chrome-bg) !important;
   background-image: none !important;
   border-radius: 0 0 6px 6px !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.tabbrowser-tab[selected] .tab-background,
+.tabbrowser-tab[visuallyselected] .tab-background {
+  background-color: transparent !important;
+  background-image: none !important;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -255,13 +273,30 @@ tab-split-view-wrapper {
   border-radius: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
-  border: none !important;
-  box-shadow: none !important;
+  border-top: 1px solid rgba(0, 0, 0, 0.4) !important;
+  border-right: 1px solid var(--praxis-border) !important;
+  border-left: none !important;
+  border-bottom: none !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25) !important;
 }
 
 tab-split-view-wrapper:has(.tabbrowser-tab[selected], .tabbrowser-tab[visuallyselected]) {
   background-color: var(--praxis-chrome-bg) !important;
   border-radius: 0 0 6px 6px !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+tab-split-view-wrapper > .tabbrowser-tab,
+tab-split-view-wrapper > .tabbrowser-tab[selected],
+tab-split-view-wrapper > .tabbrowser-tab[visuallyselected] {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-top: none !important;
+  border-bottom: none !important;
+  border-left: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
 }
 
 tab-split-view-wrapper > .tabbrowser-tab[selected] .tab-background,
