@@ -529,8 +529,9 @@ function broadcastStateUpdate() {
   browser.runtime.sendMessage({ type: "STATE_UPDATED" }).catch(() => {});
 }
 
-async function buildUiSnapshot() {
-  const rawTabs = await browser.tabs.query({});
+async function buildUiSnapshot(windowId = null) {
+  const query = Number.isFinite(windowId) ? { windowId } : { currentWindow: true };
+  const rawTabs = await browser.tabs.query(query);
   const allTabs = rawTabs.filter((t) => !recentlyRemovedTabIds.has(t.id));
   const tabMap = new Map(allTabs.map((t) => [t.id, t]));
   const groupedIds = getAllGroupedTabIds();
@@ -573,7 +574,7 @@ async function buildUiSnapshot() {
 browser.runtime.onMessage.addListener(async (msg) => {
   switch (msg?.type) {
     case "GET_STATE":
-      return await buildUiSnapshot();
+      return await buildUiSnapshot(msg.windowId ?? null);
 
     case "CREATE_GROUP": {
       const g = createGroupModel(msg.name, state.groups.length);

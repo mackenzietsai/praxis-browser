@@ -708,7 +708,8 @@ async function render() {
     return;
   }
 
-  const state = await send({ type: "GET_STATE" });
+  const currentWin = await browser.windows.getCurrent().catch(() => null);
+  const state = await send({ type: "GET_STATE", windowId: currentWin?.id ?? null });
   if (!state || mySeq !== renderSeq) return;
   lastState = state;
 
