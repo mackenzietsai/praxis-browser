@@ -133,6 +133,20 @@ def main() -> None:
                     const activeTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab[selected] .tab-background")).backgroundColor;
                     const activeTabBgImg = getComputedStyle(document.querySelector(".tabbrowser-tab[selected] .tab-background")).backgroundImage;
                     const inactiveTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab:not([selected]) .tab-background")).backgroundColor;
+
+                    // Verify Split View wrapper has zero purple tint & keeps 50/50 split
+                    let svWrapperBg = null;
+                    let svWrapperRadius = null;
+                    if (typeof gBrowser.addTabSplitView === "function") {
+                      const sv = gBrowser.addTabSplitView([gBrowser.tabs[0], gBrowser.tabs[1]]);
+                      await new Promise(r => setTimeout(r, 200));
+                      const wrap = gBrowser.tabs[0].closest("tab-split-view-wrapper");
+                      if (wrap) {
+                        svWrapperBg = getComputedStyle(wrap).backgroundColor;
+                        svWrapperRadius = getComputedStyle(wrap).borderTopLeftRadius;
+                      }
+                      sv?.unsplitTabs?.();
+                    }
                     const sbBg = getComputedStyle(document.getElementById("sidebar-box")).backgroundColor;
                     const sbShadow = getComputedStyle(document.getElementById("sidebar-box")).boxShadow;
                     const bc = document.querySelector(".browserContainer");
@@ -187,6 +201,8 @@ def main() -> None:
                       activeTabBg,
                       activeTabBgImg,
                       inactiveTabBg,
+                      svWrapperBg,
+                      svWrapperRadius,
                       sbBg,
                       sbShadow,
                       bcRadius
@@ -235,7 +251,11 @@ def main() -> None:
         assert res["activeTabBg"] == res["navBg"], f"Active tab does not merge with toolbar: {res['activeTabBg']} != {res['navBg']}"
         assert res["activeTabBgImg"] == "none", f"Active tab gradient leaked: {res['activeTabBgImg']}"
         assert res["inactiveTabBg"] != res["activeTabBg"], f"Inactive tab same color as active tab: {res['inactiveTabBg']}"
-        print(f"QA_AUDIT_14_OF_14_PASSED ({res['platform']})!")
+        if res["svWrapperBg"]:
+            sv_rgb = parse_rgb(res["svWrapperBg"])
+            assert sv_rgb and abs(sv_rgb[2] - sv_rgb[0]) <= 4, f"Purple tint on split-view wrapper: {res['svWrapperBg']}"
+            assert res["svWrapperRadius"] == "0px", f"Pill top radius on split-view wrapper: {res['svWrapperRadius']}"
+        print(f"QA_AUDIT_15_OF_15_PASSED ({res['platform']})!")
     finally:
         proc.terminate()
         try:

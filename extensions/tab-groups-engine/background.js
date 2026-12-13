@@ -404,6 +404,11 @@ async function hibernateTab(tabId) {
 async function runIdleHibernateSweep() {
   const allTabs = await browser.tabs.query({});
   const now = Date.now();
+  const activeSplitViewIds = new Set(
+    allTabs
+      .filter((t) => t.active && t.splitViewId && t.splitViewId > 0)
+      .map((t) => t.splitViewId)
+  );
   const toDiscard = [];
 
   for (const tab of allTabs) {
@@ -411,7 +416,8 @@ async function runIdleHibernateSweep() {
       tab,
       state.policy,
       now,
-      tabLastActive.get(tab.id)
+      tabLastActive.get(tab.id),
+      { activeSplitViewIds }
     );
     if (decision.discard) {
       toDiscard.push(tab.id);

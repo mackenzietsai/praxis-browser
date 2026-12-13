@@ -234,6 +234,36 @@
   font-weight: 500 !important;
 }
 
+/* Split View wrapper: strip Firefox purple pill, merge cleanly with Safari tab bar */
+tab-split-view-wrapper {
+  background-color: var(--praxis-tab-inactive-bg) !important;
+  background-image: none !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+tab-split-view-wrapper:has(.tabbrowser-tab[selected]) {
+  background-color: var(--praxis-chrome-bg) !important;
+  border-radius: 0 0 6px 6px !important;
+}
+
+tab-split-view-wrapper > .tabbrowser-tab[selected] .tab-background,
+tab-split-view-wrapper:has(.tabbrowser-tab[selected]) > .tabbrowser-tab .tab-background {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-top: none !important;
+  box-shadow: none !important;
+}
+
+.split-view-splitter {
+  background-color: var(--praxis-border) !important;
+  min-width: 2px !important;
+  width: 2px !important;
+}
+
 .tab-content {
   justify-content: center !important;
   padding-inline: 10px !important;

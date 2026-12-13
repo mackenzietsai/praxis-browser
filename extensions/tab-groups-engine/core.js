@@ -78,13 +78,16 @@ function matchesAnyPattern(url, patterns) {
 }
 
 function shouldDiscardTab(tab, policy, nowMs, lastActiveMs, options = {}) {
-  const { forceGroupClose = false, allowActive = false } = options;
+  const { forceGroupClose = false, allowActive = false, activeSplitViewIds = null } = options;
 
   if (!tab || tab.discarded) {
     return { discard: false, reason: "already_discarded" };
   }
   if (!allowActive && tab.active) {
     return { discard: false, reason: "active" };
+  }
+  if (!forceGroupClose && tab.splitViewId && tab.splitViewId > 0 && activeSplitViewIds?.has(tab.splitViewId)) {
+    return { discard: false, reason: "active_split_view" };
   }
   if (isInternalUrl(tab.url)) {
     return { discard: false, reason: "internal_url" };
