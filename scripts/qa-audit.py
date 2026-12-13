@@ -221,8 +221,8 @@ def main() -> None:
                   (async () => {
                     try {
                       let svWrapperBg = null, svWrapperRadius = null, nonSplitActiveBg = null;
-                      const t2 = gBrowser.addTab("about:blank", { inBackground: true, forceNotRemote: true, skipAnimation: true, triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
-                      const t3 = gBrowser.addTab("about:blank", { inBackground: true, forceNotRemote: true, skipAnimation: true, triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+                      const t2 = gBrowser.addTab("about:blank", { inBackground: true, skipAnimation: true, triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+                      const t3 = gBrowser.addTab("about:blank", { inBackground: true, skipAnimation: true, triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
                       await new Promise(r => setTimeout(r, 200));
                       if (typeof gBrowser.addTabSplitView === "function") {
                         const sv = gBrowser.addTabSplitView([gBrowser.tabs[0], t2]);
@@ -238,6 +238,8 @@ def main() -> None:
                         sv?.unsplitTabs?.();
                         await new Promise(r => setTimeout(r, 200));
                       }
+                      gBrowser.selectedTab = gBrowser.tabs[0];
+                      await new Promise(r => setTimeout(r, 100));
                       const countBeforeClose = gBrowser.tabs.length;
                       const w3BeforeClose = Math.round(gBrowser.tabs[0].getBoundingClientRect().width);
                       gBrowser.removeTab(t3, { animate: true, byMouse: true });
@@ -334,7 +336,206 @@ def main() -> None:
         assert res["newTabLogoJc"] == "center", f"New Tab logo not centered: {res['newTabLogoJc']}"
         assert res["newTabLogoCx"] is not None and res["newTabSearchCx"] is not None, f"New Tab logo/search missing: {nt_res}"
         assert abs(res["newTabLogoCx"] - res["newTabSearchCx"]) <= 2, f"New Tab logo off-center: logo={res['newTabLogoCx']} search={res['newTabSearchCx']}"
-        print(f"QA_AUDIT_19_OF_19_PASSED ({res['platform']})!")
+
+        # 20-23. Multi-window profile-wide Tab Groups, Single-Active-Window safety,
+        # zero auto-grouping of ungrouped tabs, and Safari window-close guard + preservation
+        send_cmd(s, 10, "Marionette:SetContext", {"value": "chrome"})
+        ext_sidebar_url = send_cmd(
+            s,
+            11,
+            "WebDriver:ExecuteScript",
+            {
+                "script": "return WebExtensionPolicy.getByID('tab-groups-engine@praxis-browser.local')?.getURL('sidebar/sidebar.html') || null;",
+                "args": [],
+            },
+        )["value"]
+        assert ext_sidebar_url, "Could not resolve tab-groups-engine sidebar URL"
+
+        send_cmd(s, 12, "Marionette:SetContext", {"value": "content"})
+        send_cmd(s, 13, "WebDriver:Navigate", {"url": ext_sidebar_url})
+        time.sleep(0.8)
+        mw_part1 = send_cmd(
+            s,
+            14,
+            "WebDriver:ExecuteAsyncScript",
+            {
+                "script": """
+                  const done = arguments[arguments.length - 1];
+                  (async () => {
+                    let step = "init";
+                    try {
+                      step = "windows.create(win1/win2)";
+                      const win1Obj = await browser.windows.create({ url: "https://example.net/" });
+                      const win1Id = win1Obj.id;
+                      const win2 = await browser.windows.create({ url: "https://example.org/" });
+                      const win2Id = win2.id;
+                      await new Promise(r => setTimeout(r, 800));
+
+                      // Create a named Tab Group in win1 and put a real URL tab into it
+                      step = "CREATE_GROUP";
+                      const createdGroup = await browser.runtime.sendMessage({ type: "CREATE_GROUP", name: "SafariSyncTest", windowId: win1Id });
+                      const gid = createdGroup.group.id;
+                      step = "tabs.create(grpTab)";
+                      const grpTab = await browser.tabs.create({ windowId: win1Id, url: "https://example.com/", title: "Example Group Tab", active: false, discarded: true });
+                      step = "MOVE_TAB_TO_GROUP";
+                      await browser.runtime.sendMessage({ type: "MOVE_TAB_TO_GROUP", tabId: grpTab.id, targetGroupId: gid, windowId: win1Id });
+                      step = "SWITCH_GROUP(win1)";
+                      await browser.runtime.sendMessage({ type: "SWITCH_GROUP", groupId: gid, windowId: win1Id });
+                      await new Promise(r => setTimeout(r, 300));
+
+                      // Test 20: Both win1 and win2 see SafariSyncTest with its tabs
+                      step = "GET_STATE(before)";
+                      const st1Before = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win1Id });
+                      const st2Before = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win2Id });
+                      const g1Before = st1Before.groups.find(g => g.id === gid);
+                      const g2Before = st2Before.groups.find(g => g.id === gid);
+
+                      // Test 21: Activate SafariSyncTest in win2 -> win2 becomes active, win1 deactivates!
+                      step = "SWITCH_GROUP(win2)";
+                      await browser.runtime.sendMessage({ type: "SWITCH_GROUP", groupId: gid, windowId: win2Id });
+                      await new Promise(r => setTimeout(r, 400));
+                      step = "GET_STATE(after)";
+                      const st1After = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win1Id });
+                      const st2After = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win2Id });
+                      const g1After = st1After.groups.find(g => g.id === gid);
+                      const g2After = st2After.groups.find(g => g.id === gid);
+
+                      // Test 22: Opening a new tab in win1 (which is viewing ungrouped Tabs) stays UNGROUPED
+                      step = "tabs.create(newWin1Tab)";
+                      const groupCountBefore = st1After.groups.length;
+                      const newWin1Tab = await browser.tabs.create({ windowId: win1Id, url: "about:blank", active: false });
+                      await new Promise(r => setTimeout(r, 250));
+                      step = "GET_STATE(afterNewTab)";
+                      const st1AfterNewTab = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win1Id });
+                      const newTabInUngrouped = st1AfterNewTab.ungroupedTabs.some(t => t.id === newWin1Tab.id);
+                      const newTabHijackedToGroup = st1AfterNewTab.groups.some(g => g.tabs.some(t => t.id === newWin1Tab.id));
+
+                      done({
+                        win1Id,
+                        win2Id,
+                        gid,
+                        g1BeforeActive: g1Before?.activeInThisWindow,
+                        g2BeforeTabCount: g2Before?.tabs?.length ?? 0,
+                        g2BeforeOtherWin: g2Before?.activeInOtherWindow,
+                        g1AfterActive: g1After?.activeInThisWindow,
+                        g1AfterGroupId: st1After.activeGroupId,
+                        g2AfterActive: g2After?.activeInThisWindow,
+                        g2AfterGroupId: st2After.activeGroupId,
+                        newTabInUngrouped,
+                        newTabHijackedToGroup,
+                        groupCountBefore
+                      });
+                    } catch (e) {
+                      done({ scriptError: step + ": " + String(e) + " " + (e?.stack || "") });
+                    }
+                  })();
+                """,
+                "args": [],
+            },
+        )["value"]
+        if "scriptError" in mw_part1:
+            send_cmd(s, 99, "Marionette:SetContext", {"value": "chrome"})
+            errs = send_cmd(s, 100, "WebDriver:ExecuteScript", {"script": "return Services.console.getMessageArray().slice(-15).map(m => m.message);", "args": []})["value"]
+            print("CONSOLE_ERRORS:", json.dumps(errs, indent=2))
+        assert "scriptError" not in mw_part1, f"Multi-window part1 error: {mw_part1.get('scriptError')}"
+
+        # Check Safari window-close guard in chrome context on win2 (currently viewing SafariSyncTest with hidden example.org)
+        send_cmd(s, 15, "Marionette:SetContext", {"value": "chrome"})
+        hidden_count_group = send_cmd(
+            s,
+            16,
+            "WebDriver:ExecuteScript",
+            {
+                "script": """
+                  const wins = [...Services.wm.getEnumerator("navigator:browser")];
+                  const w2 = wins.find(w => [...(w.gBrowser?.tabs || [])].some(t => (t.linkedBrowser?.currentURI?.spec || "").includes("example.org")));
+                  return w2 && typeof w2._praxisCountHiddenUngroupedTabs === "function"
+                    ? w2._praxisCountHiddenUngroupedTabs()
+                    : -1;
+                """,
+                "args": [],
+            },
+        )["value"]
+
+        # Switch win2 to ungrouped Tabs and check guard count == 0, then back to group and close win2
+        send_cmd(s, 17, "Marionette:SetContext", {"value": "content"})
+        send_cmd(
+            s,
+            18,
+            "WebDriver:ExecuteAsyncScript",
+            {
+                "script": """
+                  const [win2Id, done] = [arguments[0], arguments[arguments.length - 1]];
+                  (async () => {
+                    await browser.runtime.sendMessage({ type: "SWITCH_GROUP", groupId: null, windowId: win2Id });
+                    await new Promise(r => setTimeout(r, 250));
+                    done(true);
+                  })();
+                """,
+                "args": [mw_part1["win2Id"]],
+            },
+        )
+        send_cmd(s, 19, "Marionette:SetContext", {"value": "chrome"})
+        hidden_count_ungrouped = send_cmd(
+            s,
+            20,
+            "WebDriver:ExecuteScript",
+            {
+                "script": """
+                  const wins = [...Services.wm.getEnumerator("navigator:browser")];
+                  const w2 = wins.find(w => [...(w.gBrowser?.tabs || [])].some(t => (t.linkedBrowser?.currentURI?.spec || "").includes("example.org")));
+                  return w2 && typeof w2._praxisCountHiddenUngroupedTabs === "function"
+                    ? w2._praxisCountHiddenUngroupedTabs()
+                    : -1;
+                """,
+                "args": [],
+            },
+        )["value"]
+
+        send_cmd(s, 21, "Marionette:SetContext", {"value": "content"})
+        mw_part2 = send_cmd(
+            s,
+            22,
+            "WebDriver:ExecuteAsyncScript",
+            {
+                "script": """
+                  const [win1Id, win2Id, gid, done] = [arguments[0], arguments[1], arguments[2], arguments[arguments.length - 1]];
+                  (async () => {
+                    await browser.runtime.sendMessage({ type: "SWITCH_GROUP", groupId: gid, windowId: win2Id });
+                    await new Promise(r => setTimeout(r, 250));
+                    await browser.windows.remove(win2Id);
+                    await new Promise(r => setTimeout(r, 500));
+                    const st1AfterWin2Close = await browser.runtime.sendMessage({ type: "GET_STATE", windowId: win1Id });
+                    const gAfterWin2Close = st1AfterWin2Close.groups.find(g => g.id === gid);
+                    done({
+                      groupCountAfterWin2Close: st1AfterWin2Close.groups.length,
+                      preservedClosed: gAfterWin2Close?.closed,
+                      preservedSavedCount: gAfterWin2Close?.savedCount ?? 0,
+                      preservedTabCount: gAfterWin2Close?.tabs?.length ?? 0
+                    });
+                  })();
+                """,
+                "args": [mw_part1["win1Id"], mw_part1["win2Id"], mw_part1["gid"]],
+            },
+        )["value"]
+
+        mw_res = {
+            **mw_part1,
+            **mw_part2,
+            "hiddenUngroupedWhenViewingGroup": hidden_count_group,
+            "hiddenUngroupedWhenViewingUngrouped": hidden_count_ungrouped,
+        }
+        res.update(mw_res)
+        print("MULTI_WINDOW_QA:", json.dumps(mw_res, indent=2))
+        assert mw_res["g1BeforeActive"] is True, f"Group not active in win1: {mw_res}"
+        assert mw_res["g2BeforeTabCount"] >= 1 and mw_res["g2BeforeOtherWin"] is True, f"Win2 did not see win1's group tabs: {mw_res}"
+        assert mw_res["g2AfterActive"] is True and mw_res["g1AfterActive"] is False and mw_res["g1AfterGroupId"] is None, f"Single-active-window safety failed: {mw_res}"
+        assert mw_res["newTabInUngrouped"] is True and mw_res["newTabHijackedToGroup"] is False, f"Ungrouped tab was auto-hijacked into group: {mw_res}"
+        assert mw_res["hiddenUngroupedWhenViewingGroup"] >= 1, f"Window-close guard missed hidden ungrouped tab: {mw_res}"
+        assert mw_res["hiddenUngroupedWhenViewingUngrouped"] == 0, f"Window-close guard fired while viewing ungrouped tabs: {mw_res}"
+        assert mw_res["groupCountAfterWin2Close"] == mw_res["groupCountBefore"], f"Ungrouped tabs were auto-saved into a new group on window close: {mw_res}"
+        assert mw_res["preservedClosed"] is True and mw_res["preservedSavedCount"] >= 1 and mw_res["preservedTabCount"] >= 1, f"Named Tab Group lost tabs on window close: {mw_res}"
+        print(f"QA_AUDIT_23_OF_23_PASSED ({res['platform']})!")
     finally:
         proc.terminate()
         try:

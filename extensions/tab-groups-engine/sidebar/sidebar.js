@@ -23,8 +23,18 @@ const SVG_MOON = `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" st
 const FALLBACK_GLOBE_DATA_URI =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%238e8e93' stroke-width='1.2'%3E%3Ccircle cx='8' cy='8' r='6.2'/%3E%3Cellipse cx='8' cy='8' rx='3' ry='6.2'/%3E%3Cline x1='1.8' y1='8' x2='14.2' y2='8'/%3E%3Cline x1='2.8' y1='5' x2='13.2' y2='5'/%3E%3Cline x1='2.8' y1='11' x2='13.2' y2='11'/%3E%3C/svg%3E";
 
+let cachedWindowId = null;
+
+async function getMyWindowId() {
+  if (Number.isFinite(cachedWindowId)) return cachedWindowId;
+  const win = await browser.windows.getCurrent().catch(() => null);
+  if (Number.isFinite(win?.id)) cachedWindowId = win.id;
+  return cachedWindowId;
+}
+
 async function send(msg) {
-  return browser.runtime.sendMessage(msg);
+  const windowId = await getMyWindowId();
+  return browser.runtime.sendMessage({ windowId, ...msg });
 }
 
 function closePopover() {
@@ -614,15 +624,22 @@ function makeTabRow(tab, currentGroupId) {
     "row tab-row" +
     (tab.active ? " selected" : "") +
     (tab.discarded ? " discarded" : "");
-  row.draggable = true;
-  row.dataset.tabId = String(tab.id);
+  row.draggable = tab.id != null;
+  row.dataset.tabId = tab.id != null ? String(tab.id) : "";
 
-  row.addEventListener("dragstart", (e) => {
-    e.dataTransfer.setData("text/plain", String(tab.id));
-  });
+  if (tab.id != null) {
+    row.addEventListener("dragstart", (e) => {
+      e.dataTransfer.setData("text/plain", String(tab.id));
+    });
+  }
 
   row.addEventListener("click", () => {
-    send({ type: "ACTIVATE_TAB", tabId: tab.id });
+    send({
+      type: "ACTIVATE_TAB",
+      tabId: tab.id,
+      groupId: currentGroupId,
+      savedIndex: tab.savedIndex ?? null
+    });
   });
 
   row.addEventListener("contextmenu", (e) => {
@@ -708,8 +725,7 @@ async function render() {
     return;
   }
 
-  const currentWin = await browser.windows.getCurrent().catch(() => null);
-  const state = await send({ type: "GET_STATE", windowId: currentWin?.id ?? null });
+  const state = await send({ type: "GET_STATE" });
   if (!state || mySeq !== renderSeq) return;
   lastState = state;
 
@@ -785,8 +801,8 @@ async function render() {
   groupsSection.appendChild(heading);
 
   for (const g of state.groups) {
-    const isActive = state.activeGroupId === g.id && !g.closed;
-    const hasActiveTab = (g.tabs || []).some((t) => t.active);
+    const isActive = Boolean(g.activeInThisWindow);
+    const hasActiveTab = isActive && (g.tabs || []).some((t) => t.active);
 
     const gRow = document.createElement("div");
     const isEditing = editingGroupId === g.id;
@@ -848,7 +864,9 @@ async function render() {
     } else {
       const gTitle = document.createElement("span");
       gTitle.className = "row-title";
-      gTitle.textContent = g.name;
+      const gCount = (g.tabs || []).length;
+      const suffix = gCount > 0 ? ` <span class="row-subtitle">— ${gCount} ${gCount === 1 ? "Tab" : "Tabs"}</span>` : "";
+      gTitle.innerHTML = `${g.name.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))}${suffix}`;
       gRow.appendChild(gTitle);
     }
 
