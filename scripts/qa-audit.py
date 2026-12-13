@@ -75,7 +75,7 @@ def main() -> None:
         s = None
         for _ in range(45):
             try:
-                s = socket.create_connection(("127.0.0.1", port), timeout=10)
+                s = socket.create_connection(("127.0.0.1", port), timeout=20)
                 break
             except Exception:
                 time.sleep(0.3)
@@ -100,6 +100,7 @@ def main() -> None:
                     return { x: Math.round(r.x), y: Math.round(r.y), r: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), cy: Math.round(r.y + r.height / 2) };
                   };
                   (async () => {
+                   try {
                     const a1 = await AddonManager.getAddonByID("tab-groups-engine@praxis-browser.local");
                     const a2 = await AddonManager.getAddonByID("notion-guardian@praxis-browser.local");
                     const rightPane = Boolean(document.getElementById("praxis-right-pane"));
@@ -133,20 +134,6 @@ def main() -> None:
                     const activeTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab[selected] .tab-background")).backgroundColor;
                     const activeTabBgImg = getComputedStyle(document.querySelector(".tabbrowser-tab[selected] .tab-background")).backgroundImage;
                     const inactiveTabBg = getComputedStyle(document.querySelector(".tabbrowser-tab:not([selected]) .tab-background")).backgroundColor;
-
-                    // Verify Split View wrapper has zero purple tint & keeps 50/50 split
-                    let svWrapperBg = null;
-                    let svWrapperRadius = null;
-                    if (typeof gBrowser.addTabSplitView === "function") {
-                      const sv = gBrowser.addTabSplitView([gBrowser.tabs[0], gBrowser.tabs[1]]);
-                      await new Promise(r => setTimeout(r, 200));
-                      const wrap = gBrowser.tabs[0].closest("tab-split-view-wrapper");
-                      if (wrap) {
-                        svWrapperBg = getComputedStyle(wrap).backgroundColor;
-                        svWrapperRadius = getComputedStyle(wrap).borderTopLeftRadius;
-                      }
-                      sv?.unsplitTabs?.();
-                    }
                     const sbBg = getComputedStyle(document.getElementById("sidebar-box")).backgroundColor;
                     const sbShadow = getComputedStyle(document.getElementById("sidebar-box")).boxShadow;
                     const bc = document.querySelector(".browserContainer");
@@ -201,12 +188,13 @@ def main() -> None:
                       activeTabBg,
                       activeTabBgImg,
                       inactiveTabBg,
-                      svWrapperBg,
-                      svWrapperRadius,
                       sbBg,
                       sbShadow,
                       bcRadius
                     });
+                   } catch (e) {
+                    done({ scriptError: String(e), stack: e.stack });
+                   }
                   })();
                 """,
                 "args": [],
@@ -222,6 +210,47 @@ def main() -> None:
                 "args": [],
             },
         )["value"]
+        sv_res = send_cmd(
+            s,
+            5,
+            "WebDriver:ExecuteAsyncScript",
+            {
+                "script": """
+                  const done = arguments[arguments.length - 1];
+                  (async () => {
+                    try {
+                      let svWrapperBg = null, svWrapperRadius = null, nonSplitActiveBg = null;
+                      const t2 = gBrowser.addTab("about:blank", { inBackground: true, forceNotRemote: true, skipAnimation: true, triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+                      const t3 = gBrowser.addTab("about:blank", { inBackground: true, forceNotRemote: true, skipAnimation: true, triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+                      await new Promise(r => setTimeout(r, 200));
+                      if (typeof gBrowser.addTabSplitView === "function") {
+                        const sv = gBrowser.addTabSplitView([gBrowser.tabs[0], t2]);
+                        await new Promise(r => setTimeout(r, 200));
+                        const wrap = gBrowser.tabs[0].closest("tab-split-view-wrapper");
+                        if (wrap) {
+                          svWrapperBg = getComputedStyle(wrap).backgroundColor;
+                          svWrapperRadius = getComputedStyle(wrap).borderTopLeftRadius;
+                        }
+                        t3.click();
+                        await new Promise(r => setTimeout(r, 200));
+                        nonSplitActiveBg = getComputedStyle(t3.querySelector(".tab-background")).backgroundColor;
+                        sv?.unsplitTabs?.();
+                        await new Promise(r => setTimeout(r, 200));
+                      }
+                      const w3BeforeClose = Math.round(gBrowser.tabs[0].getBoundingClientRect().width);
+                      gBrowser.removeTab(t3, { animate: false, byMouse: true });
+                      await new Promise(r => setTimeout(r, 150));
+                      const w2AfterClose = Math.round(gBrowser.tabs[0].getBoundingClientRect().width);
+                      done({ svWrapperBg, svWrapperRadius, nonSplitActiveBg, w3BeforeClose, w2AfterClose });
+                    } catch (e) {
+                      done({ scriptError: String(e) });
+                    }
+                  })();
+                """,
+                "args": [],
+            },
+        )["value"]
+        res.update(sv_res)
         print(json.dumps(res, indent=2))
         assert res["rightPane"], "Missing #praxis-right-pane"
         assert res["ext1"] and res["ext2"], f"Extensions inactive: {res['ext1']}, {res['ext2']}"
@@ -255,7 +284,9 @@ def main() -> None:
             sv_rgb = parse_rgb(res["svWrapperBg"])
             assert sv_rgb and abs(sv_rgb[2] - sv_rgb[0]) <= 4, f"Purple tint on split-view wrapper: {res['svWrapperBg']}"
             assert res["svWrapperRadius"] == "0px", f"Pill top radius on split-view wrapper: {res['svWrapperRadius']}"
-        print(f"QA_AUDIT_15_OF_15_PASSED ({res['platform']})!")
+            assert res["nonSplitActiveBg"] == res["navBg"], f"Non-split tab not highlighted when Split View exists: {res['nonSplitActiveBg']}"
+        assert res["w2AfterClose"] >= res["w3BeforeClose"] + 100, f"Tab-close left blank gap: {res['w3BeforeClose']} -> {res['w2AfterClose']}"
+        print(f"QA_AUDIT_17_OF_17_PASSED ({res['platform']})!")
     finally:
         proc.terminate()
         try:

@@ -184,11 +184,23 @@
   margin: 0 !important;
 }
 
-.tabbrowser-tab {
+.tabbrowser-tab[fadein]:not([closing]) {
   flex: 1 1 0 !important;
   max-width: none !important;
   padding: 0 !important;
   margin: 0 !important;
+}
+
+.tabbrowser-tab:not([fadein]),
+.tabbrowser-tab[closing] {
+  flex: 0 0 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  width: 0 !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
 }
 
 .tab-background {
@@ -203,7 +215,7 @@
   border-bottom: none !important;
 }
 
-.tabbrowser-tab:not([selected]) .tab-label {
+.tabbrowser-tab:not([selected]):not([visuallyselected]) .tab-label {
   opacity: 0.68 !important;
 }
 
@@ -220,7 +232,8 @@
 }
 
 /* Foreground active tab pops forward seamlessly into the toolbar tone (Safari-style) */
-.tabbrowser-tab[selected] .tab-background {
+.tabbrowser-tab[selected] .tab-background,
+.tabbrowser-tab[visuallyselected] .tab-background {
   background-color: var(--praxis-chrome-bg) !important;
   background-image: none !important;
   border-radius: 0 0 6px 6px !important;
@@ -229,7 +242,8 @@
   box-shadow: none !important;
 }
 
-.tabbrowser-tab[selected] .tab-label {
+.tabbrowser-tab[selected] .tab-label,
+.tabbrowser-tab[visuallyselected] .tab-label {
   opacity: 1 !important;
   font-weight: 500 !important;
 }
@@ -245,13 +259,14 @@ tab-split-view-wrapper {
   box-shadow: none !important;
 }
 
-tab-split-view-wrapper:has(.tabbrowser-tab[selected]) {
+tab-split-view-wrapper:has(.tabbrowser-tab[selected], .tabbrowser-tab[visuallyselected]) {
   background-color: var(--praxis-chrome-bg) !important;
   border-radius: 0 0 6px 6px !important;
 }
 
 tab-split-view-wrapper > .tabbrowser-tab[selected] .tab-background,
-tab-split-view-wrapper:has(.tabbrowser-tab[selected]) > .tabbrowser-tab .tab-background {
+tab-split-view-wrapper > .tabbrowser-tab[visuallyselected] .tab-background,
+tab-split-view-wrapper:has(.tabbrowser-tab[selected], .tabbrowser-tab[visuallyselected]) > .tabbrowser-tab .tab-background {
   background-color: transparent !important;
   background-image: none !important;
   border-top: none !important;
