@@ -62,6 +62,7 @@ def main() -> None:
     with open(prof / "user.js", "a") as f:
         f.write(f'\nuser_pref("marionette.port", {port});\n')
         f.write('user_pref("ui.systemUsesDarkTheme", 1);\n')
+        f.write('user_pref("remote.prefs.recommended", false);\n')
 
     env = os.environ.copy()
     env["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
@@ -289,7 +290,51 @@ def main() -> None:
             assert res["nonSplitActiveBg"] == res["navBg"], f"Non-split tab not highlighted when Split View exists: {res['nonSplitActiveBg']}"
         assert res["countAfterClose"] == res["countBeforeClose"] - 1, f"Closing tab stuck in gBrowser.tabs: {res['countBeforeClose']} -> {res['countAfterClose']}"
         assert res["w2AfterClose"] >= res["w3BeforeClose"] + 70, f"Tab-close left blank gap: {res['w3BeforeClose']} -> {res['w2AfterClose']}"
-        print(f"QA_AUDIT_18_OF_18_PASSED ({res['platform']})!")
+        # 19. Verify New Tab / Home Firefox logo is centered above the search bar (even with sidebar open)
+        send_cmd(
+            s,
+            6,
+            "WebDriver:ExecuteScript",
+            {
+                "script": "gBrowser.selectedTab = gBrowser.tabs[0]; try { ChromeUtils.importESModule('resource:///modules/AboutNewTab.sys.mjs').AboutNewTab.onBrowserReady(); } catch (e) {} if (!document.getElementById('sidebar-box')?.getAttribute('checked')) document.getElementById('sidebar-button')?.click();",
+                "args": [],
+            },
+        )
+        time.sleep(0.5)
+        send_cmd(s, 7, "Marionette:SetContext", {"value": "content"})
+        handles = send_cmd(s, 75, "WebDriver:GetWindowHandles", {})
+        send_cmd(s, 76, "WebDriver:SwitchToWindow", {"handle": handles[0], "focus": False})
+        send_cmd(s, 8, "WebDriver:Navigate", {"url": "about:home"})
+        time.sleep(1.5)
+        nt_res = send_cmd(
+            s,
+            9,
+            "WebDriver:ExecuteScript",
+            {
+                "script": """
+                  const wrap = document.querySelector(".logo-and-wordmark");
+                  const logo = document.querySelector(".logo-and-wordmark .logo, .logo");
+                  const word = document.querySelector(".logo-and-wordmark .wordmark");
+                  const search = document.querySelector(".search-wrapper .search-handoff-button, .search-wrapper input, .search-wrapper");
+                  const lr = logo?.getBoundingClientRect();
+                  const wr = word && getComputedStyle(word).display !== "none" ? word.getBoundingClientRect() : null;
+                  const sr = search?.getBoundingClientRect();
+                  const left = lr ? lr.x : null;
+                  const right = wr ? wr.right : lr?.right;
+                  return {
+                    newTabLogoJc: wrap ? getComputedStyle(wrap).justifyContent : null,
+                    newTabLogoCx: left != null && right != null ? Math.round((left + right) / 2) : null,
+                    newTabSearchCx: sr ? Math.round(sr.x + sr.width / 2) : null
+                  };
+                """,
+                "args": [],
+            },
+        )["value"]
+        res.update(nt_res)
+        assert res["newTabLogoJc"] == "center", f"New Tab logo not centered: {res['newTabLogoJc']}"
+        assert res["newTabLogoCx"] is not None and res["newTabSearchCx"] is not None, f"New Tab logo/search missing: {nt_res}"
+        assert abs(res["newTabLogoCx"] - res["newTabSearchCx"]) <= 2, f"New Tab logo off-center: logo={res['newTabLogoCx']} search={res['newTabSearchCx']}"
+        print(f"QA_AUDIT_19_OF_19_PASSED ({res['platform']})!")
     finally:
         proc.terminate()
         try:
