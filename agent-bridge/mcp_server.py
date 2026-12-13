@@ -3,13 +3,20 @@
 
 import json
 import os
+import subprocess
 import sys
-from typing import Any, Dict
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, Optional
 
 from bidi_client import PraxisBidiClient
 
 PORT = int(os.environ.get("PRAXIS_BIDI_PORT", "9222"))
 HOST = os.environ.get("PRAXIS_BIDI_HOST", "127.0.0.1")
+BRIDGE_HOST = os.environ.get("PRAXIS_BRIDGE_HOST", "127.0.0.1")
+BRIDGE_PORT = int(os.environ.get("PRAXIS_BRIDGE_PORT", "9223"))
 
 TOOLS = [
     {
@@ -87,7 +94,74 @@ TOOLS = [
 ]
 
 
+def _bridge_health() -> Optional[Dict[str, Any]]:
+    url = f"http://{BRIDGE_HOST}:{BRIDGE_PORT}/health"
+    try:
+        with urllib.request.urlopen(url, timeout=1.5) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _ensure_bridge_daemon() -> Dict[str, Any]:
+    health = _bridge_health()
+    if health is None:
+        daemon_path = Path(__file__).resolve().parent / "bridge_daemon.py"
+        if daemon_path.exists():
+            subprocess.Popen(
+                [sys.executable, str(daemon_path)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            for _ in range(25):
+                time.sleep(0.25)
+                health = _bridge_health()
+                if health and health.get("extensionConnected"):
+                    return health
+    if health and not health.get("extensionConnected"):
+        for _ in range(20):
+            time.sleep(0.25)
+            health = _bridge_health()
+            if health and health.get("extensionConnected"):
+                return health
+    return health or {"ok": False, "extensionConnected": False}
+
+
+def _call_bridge_rpc(name: str, args: Dict[str, Any]) -> Any:
+    url = f"http://{BRIDGE_HOST}:{BRIDGE_PORT}/rpc"
+    payload = json.dumps({"tool": name, "args": args}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data.get("result")
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8", errors="replace")
+        try:
+            err_msg = json.loads(body).get("error", body)
+        except Exception:
+            err_msg = body
+        raise RuntimeError(err_msg)
+
+
 def handle_tool(client: PraxisBidiClient, name: str, args: Dict[str, Any]) -> Any:
+    if os.environ.get("PRAXIS_BRIDGE_MODE") != "bidi":
+        health = _ensure_bridge_daemon()
+        if health.get("extensionConnected"):
+            return _call_bridge_rpc(name, args)
+        if not os.environ.get("PRAXIS_BIDI_PORT"):
+            raise RuntimeError(
+                "Praxis Browser WebExtension (praxis-agent-bridge) is not connected on "
+                f"{BRIDGE_HOST}:{BRIDGE_PORT}. Ensure Praxis Browser is running with the latest build."
+            )
+
     if name == "praxis_browser_list_tabs":
         return client.list_tabs()
     if name == "praxis_browser_open":

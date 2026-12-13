@@ -1,0 +1,20 @@
+{
+  "manifest_version": 2,
+  "name": "Praxis Agent Bridge",
+  "version": "1.0.0",
+  "description": "Zero-flag WebExtension bridge for Praxis Browser MCP tools (preserves navigator.webdriver === false).",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "praxis-agent-bridge@praxis-browser.local",
+      "strict_min_version": "115.0"
+    }
+  },
+  "permissions": [
+    "tabs",
+    "activeTab",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  }
+}
