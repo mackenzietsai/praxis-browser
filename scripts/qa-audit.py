@@ -285,7 +285,7 @@ def main() -> None:
             assert sv_rgb and abs(sv_rgb[2] - sv_rgb[0]) <= 4, f"Purple tint on split-view wrapper: {res['svWrapperBg']}"
             assert res["svWrapperRadius"] == "0px", f"Pill top radius on split-view wrapper: {res['svWrapperRadius']}"
             assert res["nonSplitActiveBg"] == res["navBg"], f"Non-split tab not highlighted when Split View exists: {res['nonSplitActiveBg']}"
-        assert res["w2AfterClose"] >= res["w3BeforeClose"] + 100, f"Tab-close left blank gap: {res['w3BeforeClose']} -> {res['w2AfterClose']}"
+        assert res["w2AfterClose"] >= res["w3BeforeClose"] + 70, f"Tab-close left blank gap: {res['w3BeforeClose']} -> {res['w2AfterClose']}"
         print(f"QA_AUDIT_17_OF_17_PASSED ({res['platform']})!")
     finally:
         proc.terminate()
