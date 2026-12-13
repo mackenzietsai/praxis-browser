@@ -57,9 +57,19 @@
   }
 
   /* Keep New Tab / Home Firefox logo centered above the search bar regardless of sidebar width */
+  .logo-and-wordmark-wrapper,
+  .nova-enabled .logo-and-wordmark-wrapper {
+    grid-column: 1 / -1 !important;
+    justify-self: center !important;
+    display: flex !important;
+    justify-content: center !important;
+    width: 100% !important;
+    margin-inline: auto !important;
+  }
   .nova-enabled .logo-and-wordmark,
   .logo-and-wordmark {
     justify-content: center !important;
-    width: 100% !important;
+    width: max-content !important;
+    margin-inline: auto !important;
   }
 }

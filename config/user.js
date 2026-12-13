@@ -42,6 +42,7 @@ user_pref("extensions.webextensions.restrictedDomains", "addons.cdn.mozilla.net,
 user_pref("browser.urlbar.scotchBonnet.enableOverride", true);
 user_pref("browser.urlbar.unifiedSearchButton.always", true);
 user_pref("browser.newtabpage.activity-stream.showWeather", false);
+user_pref("browser.newtabpage.activity-stream.nova.enabled", false);
 
 // 6. Clean Sidebar Defaults
 user_pref("sidebar.revamp", false);

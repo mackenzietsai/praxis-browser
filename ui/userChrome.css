@@ -147,7 +147,7 @@
   min-height: 28px !important;
 }
 
-#TabsToolbar:not(:has(.tabbrowser-tab:not([hidden]):nth-of-type(2))) {
+#TabsToolbar:not(:has(.tabbrowser-tab:not([hidden]) ~ .tabbrowser-tab:not([hidden]))) {
   height: 0 !important;
   min-height: 0 !important;
   max-height: 0 !important;
